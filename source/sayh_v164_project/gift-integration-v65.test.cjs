@@ -1,0 +1,17 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {updatePayment}=require('./gift-payment.cjs');
+const {makeGiftRecipientView}=require('./gift-view.cjs');
+const baseline=()=>({revision:4,workflowStatus:'awaiting_transfer',senderUid:'sender1',salonManagerUid:'manager1',salonId:'salon1',bookingSalonId:'salon1',status:'accepted',recipientUid:'recipient1',bookingId:'booking1',senderName:'مُهدي',iban:'SA0000000000000000000000',price:250});
+const booking=()=>({id:'booking1',salonId:'salon1',salonName:'مشغل',serviceNames:['سبا'],appointmentAt:'2026-11-20T18:00:00Z',price:250,iban:'SECRET'});
+const act=(gift,action,actorUid,expectedRevision=gift.revision)=>updatePayment({gift,action,actorUid,expectedRevision,now:'2026-11-15T08:00:00.000Z'});
+test('sender report does not mark gift paid',()=>{const g=act(baseline(),'sender_report','sender1');assert.equal(g.workflowStatus,'transfer_reported');assert.equal(g.paymentConfirmedAt,undefined)});
+test('payment confirmation only after report and by manager',()=>{let g=baseline();assert.throws(()=>act(g,'salon_confirm','manager1'));g=act(g,'sender_report','sender1');assert.throws(()=>act(g,'salon_confirm','sender1'));g=act(g,'salon_confirm','manager1');assert.equal(g.workflowStatus,'paid')});
+test('rejected transfer permits fresh report, not stale confirmation',()=>{let g=act(baseline(),'sender_report','sender1');g=act(g,'salon_reject','manager1');assert.equal(g.transferReportedAt,null);assert.throws(()=>act(g,'salon_confirm','manager1'));g=act(g,'sender_report','sender1');assert.equal(g.workflowStatus,'transfer_reported')});
+test('different salon binding blocks payment',()=>{const g={...baseline(),bookingSalonId:'salon2'};assert.throws(()=>act(g,'sender_report','sender1'))});
+test('stale revision cannot change transfer status',()=>{const g=act(baseline(),'sender_report','sender1');assert.throws(()=>act(g,'salon_confirm','manager1',4))});
+test('recipient view never includes payment or bank details before or after confirmation',()=>{let g=baseline();for(const stage of [0,1,2]){const v=makeGiftRecipientView({booking:booking(),gift:g,recipientUid:'recipient1'});const raw=JSON.stringify(v);for(const forbidden of ['iban','price','workflowStatus','paymentConfirmedAt','transferReportedAt','SECRET','250'])assert.equal(raw.includes(forbidden),false,forbidden);if(stage===0)g=act(g,'sender_report','sender1');else if(stage===1)g=act(g,'salon_confirm','manager1')}});
+test('recipient mismatch cannot read gift view',()=>{assert.throws(()=>makeGiftRecipientView({booking:booking(),gift:baseline(),recipientUid:'other'}))});
+test('booking mismatch cannot read gift view',()=>{assert.throws(()=>makeGiftRecipientView({booking:{...booking(),salonId:'salon2'},gift:baseline(),recipientUid:'recipient1'}))});
+test('payment state changes do not alter recipient-facing gift approval status',()=>{let g=baseline();g=act(g,'sender_report','sender1');g=act(g,'salon_confirm','manager1');assert.equal(g.status,'accepted')});

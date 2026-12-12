@@ -1,0 +1,12 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const {createRecipientGiftInbox}=require('./functions/gift-inbox-v90.cjs');
+const views={a:{bookingId:'a',salonId:'s',revision:1,senderName:'X'},b:{bookingId:'b',salonId:'s',revision:1},c:{bookingId:'c',salonId:'s',revision:2},d:{bookingId:'d',salonId:'s',revision:1}};
+const gifts={a:{bookingId:'a',salonId:'s',recipientUid:'u',revision:1},b:{bookingId:'b',salonId:'s',recipientUid:'other',revision:1},c:{bookingId:'c',salonId:'s',recipientUid:'u',revision:2},d:{bookingId:'d',salonId:'s',recipientUid:'u',revision:1}};
+function fakeDb(){const state={cursor:null,limit:0};return {collection(name){if(name==='gifts')return {doc(id){return {id};}};return {doc(){return {collection(){return {orderBy(){return {startAfter(cursor){state.cursor=cursor;return this;},limit(n){state.limit=n;return this;},async get(){const keys=Object.keys(views).filter(k=>!state.cursor||k>state.cursor).slice(0,state.limit);return {docs:keys.map(id=>({id,data:()=>views[id]}))};}};}};}};}};},runTransaction:async fn=>fn({get:async ref=>({exists:!!gifts[ref.id],data:()=>gifts[ref.id]})})};}
+const req=(data={},uid='u')=>({auth:{uid},app:{},data});
+test('paged inbox returns only live owned views and advances past stale ones',async()=>{const inbox=createRecipientGiftInbox({db:fakeDb()});const p1=await inbox(req({limit:2}));assert.deepEqual(p1.items.map(x=>x.bookingId),['a']);assert.equal(p1.nextCursor,'b');const p2=await inbox(req({limit:2,cursor:p1.nextCursor}));assert.deepEqual(p2.items.map(x=>x.bookingId),['c','d']);assert.equal(p2.nextCursor,null);});
+test('inbox rejects unauthenticated',async()=>assert.rejects(createRecipientGiftInbox({db:fakeDb()})(req({},'')),{code:'unauthenticated'}));
+test('inbox requires App Check',async()=>assert.rejects(createRecipientGiftInbox({db:fakeDb()})({...req(),app:null}),{code:'failed-precondition'}));
+test('inbox rejects oversized pages and invalid cursors',async()=>{const fn=createRecipientGiftInbox({db:fakeDb()});await assert.rejects(fn(req({limit:100})),{code:'invalid-argument'});await assert.rejects(fn(req({cursor:'../x'})),{code:'invalid-argument'});});
+test('inbox does not leak sensitive fields',async()=>{const fn=createRecipientGiftInbox({db:fakeDb()});const r=await fn(req({limit:4}));assert.ok(!JSON.stringify(r).includes('iban'));assert.ok(!JSON.stringify(r).includes('price'));});

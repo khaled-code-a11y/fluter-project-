@@ -1,0 +1,12 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
+const read=p=>fs.readFileSync(__dirname+'/'+p,'utf8');
+const ui=read('flutter/lib/salon_gift_recovery_screen_v105.dart');
+const api=read('flutter/lib/gift_api_v67.dart');
+const transport=read('flutter/lib/gift_firebase_transport_v68.dart');
+test('V105 manager screen invokes only server diagnostic',()=>{assert.match(ui,/api\.salonGiftRecoveryStatus\(bookingId\)/);assert.doesNotMatch(ui,/recipientAction|salonGiftAction|salonGiftAmend/);});
+test('V105 manager screen does not render PII or banking',()=>{assert.doesNotMatch(ui,/senderName|recipientUid|recipientPhone|iban|bankName|accountHolder|amount|price/);});
+test('V105 manager screen clears old results on input changes',()=>{assert.match(ui,/onChanged:/);assert.match(ui,/\+\+_generation/);assert.match(ui,/_status = null/);});
+test('V105 manager screen ignores stale responses',()=>{assert.match(ui,/generation != _generation/);assert.match(ui,/if \(!mounted/);});
+test('V105 API rejects unexpected fields and mismatched booking',()=>{assert.match(api,/result\.keys\.toSet\(\)\.difference\(allowed\)/);assert.match(api,/result\['bookingId'\] != bookingId/);assert.match(api,/requiresManualReview/);});
+test('V105 transport allows manager diagnostic with authenticated caller',()=>{assert.match(transport,/'salonGiftRecoveryStatus'/);assert.match(transport,/auth\.currentUser == null/);});

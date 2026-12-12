@@ -1,0 +1,791 @@
+--- a/booking-cancel-ledger-v160.test.cjs
++++ b/booking-cancel-ledger-v160.test.cjs
+@@ -6,7 +6,7 @@
+  const docs={
+  'salons/s/bookingGroups/g':{salonId:'s',customerUid:'c',bookingIds:['b','sibling']},
+  'salons/s/bookings/b':{id:'b',salonId:'s',groupId:'g',customerUid:'c',state,kind:'advance',employeeId:'e',appointmentAt:at,revision:0},
+- 'salons/s/bookings/sibling':{id:'sibling',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed'},
++ 'salons/s/bookings/sibling':{id:'sibling',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',kind:'advance',revision:0},
+  'salons/s/staff/worker':{active:true,role:'reception'},
+  ...(!missing?{[`salons/s/employeeDayLedgers/e_${day}`]:{employeeId:'e',day,reservations:[{bookingId:'b',start:at,durationMinutes:45,status:'held'},{bookingId:'other',start:at+3600000,durationMinutes:30,status:'held'}]}}:{})
+  };
+@@ -15,7 +15,7 @@
+  const req=(uid,action,revision)=>({auth:{uid},app:{},data:{salonId:'s',groupId:'g',bookingId:'b',action,expectedRevision:revision}});
+  return {docs,handler,req,day};
+ }
+-test('approval releases only selected advance booking interval atomically',async()=>{const {docs,handler,req,day}=setup();await handler(req('c','requestCancel',0));const r=await handler(req('worker','approveCancel',1));assert.equal(r.ok,true);assert.equal(docs['salons/s/bookings/b'].state,'cancelled');assert.equal(docs['salons/s/bookings/sibling'].state,'confirmed');assert.deepEqual(docs[`salons/s/employeeDayLedgers/e_${day}`].reservations.map(x=>x.status),['cancelled','held']);});
+-test('missing ledger blocks cancellation and preserves booking',async()=>{const {docs,handler,req}=setup({missing:true});await handler(req('c','requestCancel',0));const r=await handler(req('worker','approveCancel',1));assert.equal(r.code,'failed-precondition');assert.equal(docs['salons/s/bookings/b'].state,'confirmed');});
+-test('rejection retains reserved interval',async()=>{const {docs,handler,req,day}=setup();await handler(req('c','requestCancel',0));const r=await handler(req('worker','rejectCancel',1));assert.equal(r.ok,true);assert.equal(docs[`salons/s/employeeDayLedgers/e_${day}`].reservations[0].status,'held');});
+-test('pending advance booking cancels without a ledger reservation',async()=>{const {docs,handler,req}=setup({missing:true,state:'pending'});await handler(req('c','requestCancel',0));const r=await handler(req('worker','approveCancel',1));assert.equal(r.ok,true);assert.equal(docs['salons/s/bookings/b'].state,'cancelled');});
++test('customer cancellation releases only selected advance booking interval atomically',async()=>{const {docs,handler,req,day}=setup();const r=await handler(req('c','requestCancel',0));assert.equal(r.ok,true);assert.equal(docs['salons/s/bookings/b'].state,'cancelled');assert.equal(docs['salons/s/bookings/sibling'].state,'confirmed');assert.deepEqual(docs[`salons/s/employeeDayLedgers/e_${day}`].reservations.map(x=>x.status),['cancelled','held']);});
++test('missing ledger blocks cancellation and preserves booking',async()=>{const {docs,handler,req}=setup({missing:true});const r=await handler(req('c','requestCancel',0));assert.equal(r.code,'failed-precondition');assert.equal(docs['salons/s/bookings/b'].state,'confirmed');});
++test('staff cannot reverse a completed customer cancellation',async()=>{const {docs,handler,req,day}=setup();await handler(req('c','requestCancel',0));const r=await handler(req('worker','rejectCancel',1));assert.equal(r.code,'invalid-argument');assert.equal(docs[`salons/s/employeeDayLedgers/e_${day}`].reservations[0].status,'cancelled');});
++test('pending advance booking cancels without a ledger reservation',async()=>{const {docs,handler,req}=setup({missing:true,state:'pending'});const r=await handler(req('c','requestCancel',0));assert.equal(r.ok,true);assert.equal(docs['salons/s/bookings/b'].state,'cancelled');});
+--- a/booking-domain.cjs
++++ b/booking-domain.cjs
+@@ -18,8 +18,7 @@
+   if (action === 'cancel') {
+     assertActor(actor,'customer');
+     if (![STATES.PENDING,STATES.CONFIRMED,STATES.SKIPPED].includes(booking.state)) throw new Error('invalid transition');
+-    // Customer cancellation remains a request, not an automatic cancellation.
+-    throw new Error('salon approval required for cancellation');
++    return Object.freeze({...booking,state:STATES.CANCELLED,revision:booking.revision+1});
+   }
+   assertActor(actor,'salon');
+   const allowed = {
+--- a/booking-domain.test.cjs
++++ b/booking-domain.test.cjs
+@@ -10,7 +10,7 @@
+ test('skip keeps booking alive and allows restoration',()=>{let b=transition(request(),'approve',salon,{nextNumber:2});let s=transition(b,'skip',salon);assert.equal(s.number,2);assert.equal(transition(s,'restore',salon).state,'confirmed')});
+ test('complete is restricted to salon and cannot repeat',()=>{let b=transition(request(),'approve',salon,{nextNumber:2});assert.throws(()=>transition(b,'complete',customer),/unauthorized/);let c=transition(b,'complete',salon);assert.throws(()=>transition(c,'complete',salon),/invalid transition/)});
+ test('reject pending only',()=>{let b=transition(request(),'reject',salon);assert.equal(b.state,'rejected');assert.throws(()=>transition(b,'approve',salon,{nextNumber:1}))});
+-test('cancellation requires salon approval workflow',()=>assert.throws(()=>transition(request(),'cancel',customer),/salon approval/));
++test('customer cancellation is immediate without salon approval',()=>{const b=transition(request(),'cancel',customer);assert.equal(b.state,'cancelled');assert.equal(b.revision,1);assert.throws(()=>transition(request(),'cancel',salon),/unauthorized/);});
+ test('advance requires date within 14 days',()=>{assert.throws(()=>createRequest({id:'a',salonId:'s',serviceId:'x',kind:'advance',requestedAt:0,appointmentAt:15*86400000}),/14 days/);assert.equal(createRequest({id:'a',salonId:'s',serviceId:'x',kind:'advance',requestedAt:0,appointmentAt:14*86400000}).state,'pending')});
+ test('counts only confirmed same salon and service ahead',()=>{let me=transition(request('me'),'approve',salon,{nextNumber:5});let a=transition(request('a'),'approve',salon,{nextNumber:3});let other=transition(request('o','nails'),'approve',salon,{nextNumber:2});let skipped=transition(transition(request('z'),'approve',salon,{nextNumber:1}),'skip',salon);assert.equal(aheadCount(me,[me,a,other,skipped]),1)});
+ test('invalid ids rejected',()=>assert.throws(()=>createRequest({id:'../x',salonId:'s',serviceId:'x',kind:'direct',requestedAt:1}),/invalid id/));
+--- a/booking-group-change-v142.test.cjs
++++ b/booking-group-change-v142.test.cjs
+@@ -3,14 +3,14 @@
+ const {createGroupChangeHandler}=require('./functions/booking-group-change-v142.cjs');
+ function fixture(){const docs={
+  'salons/s/bookingGroups/g':{salonId:'s',customerUid:'c',bookingIds:['b','other']},
+- 'salons/s/bookings/b':{id:'b',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',revision:0},
+- 'salons/s/bookings/other':{id:'other',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',revision:0},
++ 'salons/s/bookings/b':{id:'b',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',kind:'direct',revision:0},
++ 'salons/s/bookings/other':{id:'other',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',kind:'direct',revision:0},
+  'salons/s/staff/worker':{active:true,role:'reception'}};
+  const db={doc:path=>({path}),runTransaction:async fn=>fn({get:async ref=>({exists:!!docs[ref.path],data:()=>docs[ref.path]}),update:(ref,data)=>Object.assign(docs[ref.path],data)})};return {docs,handler:createGroupChangeHandler({db,now:()=>100})};}
+ const req=(uid,action,revision=0)=>({auth:{uid},app:{},data:{salonId:'s',groupId:'g',bookingId:'b',action,expectedRevision:revision}});
+-test('customer requests, salon approves only selected service',async()=>{const {docs,handler}=fixture();assert.equal((await handler(req('c','requestCancel'))).cancelRequestStatus,'pending');assert.equal(docs['salons/s/bookings/b'].state,'confirmed');assert.equal((await handler(req('worker','approveCancel',1))).state,'cancelled');assert.equal(docs['salons/s/bookings/other'].state,'confirmed');});
+-test('non-owner cannot request cancellation',async()=>{const {handler}=fixture();assert.equal((await handler(req('stranger','requestCancel'))).code,'permission-denied');});
+-test('non-staff cannot approve',async()=>{const {handler}=fixture();await handler(req('c','requestCancel'));assert.equal((await handler(req('stranger','approveCancel',1))).code,'permission-denied');});
+-test('stale revision cannot decide',async()=>{const {handler}=fixture();await handler(req('c','requestCancel'));assert.equal((await handler(req('worker','approveCancel',0))).code,'aborted');});
+-test('salon can reject without cancelling service',async()=>{const {handler,docs}=fixture();await handler(req('c','requestCancel'));assert.equal((await handler(req('worker','rejectCancel',1))).cancelRequestStatus,'rejected');assert.equal(docs['salons/s/bookings/b'].state,'confirmed');});
++test('customer directly cancels only selected service',async()=>{const {docs,handler}=fixture();assert.equal((await handler(req('c','requestCancel'))).state,'cancelled');assert.equal(docs['salons/s/bookings/other'].state,'confirmed');});
++test('non-owner cannot cancel',async()=>{const {handler}=fixture();assert.equal((await handler(req('stranger','requestCancel'))).code,'permission-denied');});
++test('salon approve action is retired',async()=>{const {handler}=fixture();assert.equal((await handler(req('worker','approveCancel'))).code,'invalid-argument');});
++test('stale revision cannot cancel',async()=>{const {handler}=fixture();assert.equal((await handler(req('c','requestCancel',1))).code,'aborted');});
++test('salon cannot reject customer cancellation',async()=>{const {handler,docs}=fixture();await handler(req('c','requestCancel'));assert.equal((await handler(req('worker','rejectCancel',1))).code,'invalid-argument');assert.equal(docs['salons/s/bookings/b'].state,'cancelled');});
+ test('requires app check and auth',async()=>{const {handler}=fixture();assert.equal((await handler({auth:{uid:'c'},data:req('c','requestCancel').data})).code,'failed-precondition');assert.equal((await handler({app:{},data:req('c','requestCancel').data})).code,'unauthenticated');});
+--- a/booking-group-summary-v161.test.cjs
++++ b/booking-group-summary-v161.test.cjs
+@@ -8,8 +8,8 @@
+ test('unknown sibling price yields null, not guessed total',()=>assert.equal(summarizeGroup([{state:'cancelled'},{state:'confirmed'}]).totalPriceHalalas,null));
+ test('invalid states rejected',()=>assert.equal(summarizeGroup([{state:'cancelled'},{state:'mystery'}]).ok,false));
+ test('transaction updates group total without touching sibling',async()=>{
+- const docs={'salons/s/bookingGroups/g':{salonId:'s',customerUid:'c',bookingIds:['b','other'],totalPriceHalalas:3000},'salons/s/bookings/b':{id:'b',salonId:'s',groupId:'g',customerUid:'c',state:'pending',revision:0,priceHalalas:1000},'salons/s/bookings/other':{id:'other',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',revision:0,priceHalalas:2000},'salons/s/staff/w':{active:true,role:'reception'}};
++ const docs={'salons/s/bookingGroups/g':{salonId:'s',customerUid:'c',bookingIds:['b','other'],totalPriceHalalas:3000},'salons/s/bookings/b':{id:'b',salonId:'s',groupId:'g',customerUid:'c',state:'pending',kind:'direct',revision:0,priceHalalas:1000},'salons/s/bookings/other':{id:'other',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',revision:0,priceHalalas:2000},'salons/s/staff/w':{active:true,role:'reception'}};
+  const db={doc:path=>({path}),runTransaction:async fn=>{const writes=[];const tx={get:async ref=>({exists:!!docs[ref.path],data:()=>docs[ref.path]}),update:(ref,value)=>writes.push([ref.path,value])};const result=await fn(tx);for(const [p,v] of writes)Object.assign(docs[p],v);return result;}};
+  const handler=createGroupChangeHandler({db,now:()=>1});const req=(uid,action,rev)=>({auth:{uid},app:{},data:{salonId:'s',groupId:'g',bookingId:'b',action,expectedRevision:rev}});
+- await handler(req('c','requestCancel',0));const result=await handler(req('w','approveCancel',1));assert.equal(result.ok,true);assert.equal(docs['salons/s/bookingGroups/g'].totalPriceHalalas,2000);assert.equal(docs['salons/s/bookingGroups/g'].state,'confirmed');assert.equal(docs['salons/s/bookings/other'].state,'confirmed');
++ const result=await handler(req('c','requestCancel',0));assert.equal(result.ok,true);assert.equal(docs['salons/s/bookingGroups/g'].totalPriceHalalas,2000);assert.equal(docs['salons/s/bookingGroups/g'].state,'confirmed');assert.equal(docs['salons/s/bookings/other'].state,'confirmed');
+ });
+--- /dev/null
++++ b/flutter/lib/booking_cancellation_confirmation.dart
+@@ -0,0 +1,24 @@
++import 'package:flutter/material.dart';
++
++/// Confirmation only: dismissing or going back never authorizes a cancellation.
++Future<bool?> confirmBookingCancellation(
++  BuildContext context, {
++  required bool groupedService,
++  int? remainingServices,
++}) => showDialog<bool>(
++  context: context,
++  builder: (dialogContext) => AlertDialog(
++    title: Text(remainingServices != null
++        ? 'إلغاء الحجز'
++        : groupedService ? 'إلغاء هذه الخدمة' : 'إلغاء الحجز'),
++    content: Text(remainingServices != null
++        ? 'سيتم إلغاء الخدمات المتبقية ($remainingServices) مباشرة دون موافقة المنشأة. الخدمات المكتملة تبقى في السجل. هل تؤكدين الإلغاء؟'
++        : groupedService
++            ? 'سيتم إلغاء هذه الخدمة مباشرة دون موافقة المنشأة، وتستمر بقية الخدمات. هل تؤكدين الإلغاء؟'
++            : 'سيتم إلغاء الحجز مباشرة دون موافقة المنشأة. هل تؤكدين الإلغاء؟'),
++    actions: [
++      TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('رجوع')),
++      FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('تأكيد الإلغاء')),
++    ],
++  ),
++);
+--- a/flutter/lib/customer_bookings_v155.dart
++++ b/flutter/lib/customer_bookings_v155.dart
+@@ -2,6 +2,7 @@
+ import 'package:firebase_auth/firebase_auth.dart';
+ import 'package:firebase_core/firebase_core.dart';
+ import 'package:flutter/material.dart';
++import 'booking_cancellation_confirmation.dart';
+ 
+ /// V156: load once on opening, refresh only on explicit request to limit reads.
+ /// Uses the existing authenticated, App Check-protected V155 callable.
+@@ -123,26 +124,79 @@
+     }
+   }
+ 
+-  Future<void> requestServiceCancellation(Map<String, dynamic> item) async {
++  Future<void> cancelBooking(Map<String, dynamic> item, {bool wholeGroup = false}) async {
+     final id = item['id'];
+     final salonId = item['salonId'];
+-    final groupId = item['groupId'];
+     final revision = item['revision'];
+-    if (id is! String || salonId is! String || groupId is! String ||
+-        revision is! int || deciding.contains(id)) return;
++    if (id is! String || salonId is! String || revision is! int || deciding.isNotEmpty) return;
++    final uid = FirebaseAuth.instance.currentUser?.uid;
++    if (uid == null) return;
+     setState(() { deciding.add(id); message = null; });
+     try {
+-      if (FirebaseAuth.instance.currentUser == null) throw StateError('Unauthenticated');
++      Map<String, dynamic>? revisions;
++      var expectedRevision = revision;
++      var count = 1;
++      if (wholeGroup) {
++        // Read the complete group even if the bounded bookings list omits a sibling.
++        final preview = await FirebaseFunctions.instanceFor(region: 'me-central2')
++            .httpsCallable('customerBookingCancellationPreview').call({
++          'salonId': salonId, 'bookingId': id,
++        });
++        final data = Map<String, dynamic>.from(preview.data as Map);
++        if (data['ok'] != true || data['group'] != true || data['bookings'] is! List) {
++          throw const FormatException('Invalid preview');
++        }
++        final members = (data['bookings'] as List)
++            .map((x) => Map<String, dynamic>.from(x as Map)).toList();
++        revisions = <String, dynamic>{};
++        for (final member in members) {
++          if (member['id'] is! String || member['revision'] is! int) {
++            throw const FormatException('Invalid revision');
++          }
++          revisions[member['id'] as String] = member['revision'];
++        }
++        if (revisions[id] is! int) throw const FormatException('Missing booking');
++        expectedRevision = revisions[id] as int;
++        count = members.where((x) => ['pending', 'confirmed', 'skipped'].contains(x['state'])).length;
++        if (count == 0) throw StateError('No active services');
++      }
++      if (!mounted || FirebaseAuth.instance.currentUser?.uid != uid) return;
++      final confirmed = await confirmBookingCancellation(
++        context,
++        groupedService: item['groupId'] is String,
++        remainingServices: wholeGroup ? count : null,
++      );
++      if (confirmed != true || !mounted || FirebaseAuth.instance.currentUser?.uid != uid) return;
+       final response = await FirebaseFunctions.instanceFor(region: 'me-central2')
+-          .httpsCallable('multiBookingServiceCancel').call(<String, dynamic>{
+-        'salonId': salonId, 'groupId': groupId, 'bookingId': id,
+-        'action': 'requestCancel', 'expectedRevision': revision,
++          .httpsCallable('customerBookingCancel').call(<String, dynamic>{
++        'salonId': salonId, 'bookingId': id,
++        'scope': wholeGroup ? 'group' : 'booking',
++        'expectedRevision': expectedRevision,
++        if (wholeGroup) 'expectedRevisions': revisions,
+       });
+       final result = Map<String, dynamic>.from(response.data as Map);
+-      if (result['ok'] != true) throw StateError('Rejected');
++      if (result['ok'] != true || result['bookings'] is! List) throw StateError('Rejected');
++      if (!mounted || FirebaseAuth.instance.currentUser?.uid != uid) return;
++      final cancelled = <String, Map<String, dynamic>>{};
++      for (final raw in result['bookings'] as List) {
++        final booking = Map<String, dynamic>.from(raw as Map);
++        cancelled[booking['id'] as String] = booking;
++      }
++      setState(() {
++        // Retain committed cancellations even if the subsequent list refresh fails.
++        items = items.map((booking) {
++          final change = booking['salonId'] == salonId ? cancelled[booking['id']] : null;
++          return change == null ? booking : <String, dynamic>{
++            ...booking, ...change, 'amendment': null,
++          };
++        }).toList();
++      });
+       await refresh();
+-    } catch (_) {
+-      if (mounted) setState(() { message = 'تعذر إرسال طلب الإلغاء. حدّثي حجوزاتك وحاولي مجددًا.'; });
++      if (mounted) setState(() { message = 'تم الإلغاء.'; });
++    } catch (_) {
++      if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
++        setState(() { message = 'تعذر إتمام الإلغاء. حدّثي الحجوزات للتحقق من الحالة ثم حاولي مجددًا.'; });
++      }
+     } finally {
+       if (mounted) setState(() { deciding.remove(id); });
+     }
+@@ -154,7 +208,7 @@
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [
+         const Text('حجوزاتي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+-        const Text('حجوزاتك المرتبطة بحسابك. التحديث يدوي بعد التحميل الأول لتوفير البيانات.'),
++        const Text('حجوزاتك المرتبطة بحسابك.'),
+         FilledButton(onPressed: loading ? null : refresh,
+           child: Text(loading ? 'جارٍ التحميل…' : 'تحديث حجوزاتي')),
+         if (loading && !loaded) const LinearProgressIndicator(),
+@@ -173,17 +227,17 @@
+               Text('رقم تحديث الحجز: ${item['revision']}'),
+             if (item['state'] == 'pending')
+               const Text('طلبك بانتظار موافقة المشغل، ولا يُعد مؤكدًا بعد.'),
+-            if (item['cancelRequest'] is Map &&
+-                (item['cancelRequest'] as Map)['status'] == 'pending')
+-              const Text('طلب إلغاء هذه الخدمة بانتظار موافقة المشغل؛ الحجز ما زال قائمًا.'),
+-            if (item['groupId'] is String &&
+-                ['pending', 'confirmed', 'skipped'].contains(item['state']) &&
+-                !(item['cancelRequest'] is Map &&
+-                  (item['cancelRequest'] as Map)['status'] == 'pending'))
++            if (['pending', 'confirmed', 'skipped'].contains(item['state'])) ...[
+               OutlinedButton(
+-                onPressed: deciding.contains(item['id']) ? null : () => requestServiceCancellation(item),
+-                child: const Text('طلب إلغاء هذه الخدمة فقط')),
+-            if (item['amendment'] is Map &&
++                onPressed: deciding.isNotEmpty ? null : () => cancelBooking(item),
++                child: Text(item['groupId'] is String ? 'إلغاء هذه الخدمة فقط' : 'إلغاء الحجز')),
++              if (item['groupId'] is String)
++                OutlinedButton(
++                  onPressed: deciding.isNotEmpty ? null : () => cancelBooking(item, wholeGroup: true),
++                  child: const Text('إلغاء الخدمات المتبقية من الحجز')),
++            ],
++            if (['pending', 'confirmed'].contains(item['state']) &&
++                item['amendment'] is Map &&
+                 (item['amendment'] as Map)['status'] == 'pending') ...[
+               const Text('تعديل مقترح من المشغل — لم يُطبّق بعد',
+                   style: TextStyle(fontWeight: FontWeight.bold)),
+--- a/flutter/lib/salon_cancellation_requests_v159.dart
++++ b/flutter/lib/salon_cancellation_requests_v159.dart
+@@ -1,70 +1,13 @@
+-import 'package:cloud_functions/cloud_functions.dart';
+ import 'package:flutter/material.dart';
+ 
+-/// Embed in authenticated reception dashboard; server verifies staff membership.
+-/// Only pending requests from the existing bounded staff booking view are shown.
+-class SalonCancellationRequests extends StatefulWidget {
++/// Compatibility widget: customer cancellation no longer has a salon decision.
++/// Keep the constructor for existing dashboard imports; no approval endpoint calls.
++class SalonCancellationRequests extends StatelessWidget {
+   final String salonId;
+   const SalonCancellationRequests({super.key, required this.salonId});
+-  @override
+-  State<SalonCancellationRequests> createState() => _SalonCancellationRequestsState();
+-}
+-
+-class _SalonCancellationRequestsState extends State<SalonCancellationRequests> {
+-  List<Map<String, dynamic>> pending = const [];
+-  bool busy = false;
+-  String? error;
+-
+-  Future<void> load() async {
+-    if (busy) return;
+-    setState(() { busy = true; error = null; });
+-    try {
+-      final response = await FirebaseFunctions.instanceFor(region: 'me-central2')
+-          .httpsCallable('salonBookingView').call({'salonId': widget.salonId, 'mode': 'staff'});
+-      final data = Map<String, dynamic>.from(response.data as Map);
+-      final all = (data['bookings'] as List).map((x) => Map<String, dynamic>.from(x as Map));
+-      if (mounted) setState(() { pending = all.where((x) => x['cancelRequest'] is Map &&
+-        (x['cancelRequest'] as Map)['status'] == 'pending').toList(); });
+-    } catch (_) {
+-      if (mounted) setState(() { error = 'تعذر تحميل طلبات الإلغاء'; });
+-    } finally {
+-      if (mounted) setState(() { busy = false; });
+-    }
+-  }
+-
+-  Future<void> decide(Map<String, dynamic> booking, String action) async {
+-    if (busy) return;
+-    setState(() { busy = true; error = null; });
+-    try {
+-      final response = await FirebaseFunctions.instanceFor(region: 'me-central2')
+-          .httpsCallable('multiBookingServiceCancel').call({
+-        'salonId': widget.salonId,
+-        'groupId': (booking['cancelRequest'] as Map)['groupId'],
+-        'bookingId': booking['id'], 'action': action,
+-        'expectedRevision': booking['revision'],
+-      });
+-      if ((response.data as Map)['ok'] != true) throw StateError('Failed');
+-    } catch (_) {
+-      if (mounted) setState(() { error = 'تعذر تنفيذ القرار؛ يرجى التحديث'; });
+-    } finally {
+-      if (mounted) setState(() { busy = false; });
+-    }
+-    await load();
+-  }
+ 
+   @override
+-  Widget build(BuildContext context) => Column(children: [
+-    TextButton(onPressed: busy ? null : load, child: const Text('تحديث طلبات إلغاء الخدمات')),
+-    if (error != null) Text(error!),
+-    for (final booking in pending) ListTile(
+-      title: Text('حجز رقم ${booking['id']} — خدمة ${booking['serviceId']}'),
+-      subtitle: const Text('طلب إلغاء خدمة واحدة، بقية الخدمات لا تتأثر'),
+-      trailing: Wrap(children: [
+-        TextButton(onPressed: busy ? null : () => decide(booking, 'approveCancel'),
+-          child: const Text('موافقة')),
+-        TextButton(onPressed: busy ? null : () => decide(booking, 'rejectCancel'),
+-          child: const Text('رفض')),
+-      ]),
+-    ),
+-  ]);
++  Widget build(BuildContext context) => const Text(
++    'إلغاء المستفيد مباشر دون موافقة المنشأة. تظهر الحجوزات الملغاة في سجل الحجوزات.',
++  );
+ }
+--- /dev/null
++++ b/flutter/test/booking_cancellation_confirmation_test.dart
+@@ -0,0 +1,45 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:sayh_gift_ui/booking_cancellation_confirmation.dart';
++
++void main() {
++  Future<void> open(WidgetTester tester, ValueChanged<bool?> onResult,
++      {int? count}) async {
++    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
++      builder: (context) => TextButton(
++        onPressed: () async => onResult(await confirmBookingCancellation(
++          context, groupedService: true, remainingServices: count)),
++        child: const Text('فتح'),
++      ),
++    ))));
++    await tester.tap(find.text('فتح'));
++    await tester.pumpAndSettle();
++  }
++
++  testWidgets('going back does not authorize cancellation', (tester) async {
++    bool? result;
++    await open(tester, (value) => result = value);
++    expect(find.textContaining('وتستمر بقية الخدمات'), findsOneWidget);
++    await tester.tap(find.text('رجوع'));
++    await tester.pumpAndSettle();
++    expect(result, isFalse);
++  });
++
++  testWidgets('only explicit confirmation authorizes cancellation', (tester) async {
++    bool? result;
++    await open(tester, (value) => result = value, count: 2);
++    expect(find.textContaining('المتبقية (2)'), findsOneWidget);
++    expect(result, isNull);
++    await tester.tap(find.text('تأكيد الإلغاء'));
++    await tester.pumpAndSettle();
++    expect(result, isTrue);
++  });
++
++  testWidgets('system back leaves cancellation unauthorized', (tester) async {
++    bool? result;
++    await open(tester, (value) => result = value);
++    await tester.binding.handlePopRoute();
++    await tester.pumpAndSettle();
++    expect(result, isNot(isTrue));
++  });
++}
+--- /dev/null
++++ b/functions/booking-cancel-v164.cjs
+@@ -0,0 +1,100 @@
++'use strict';
++// Customer-owned cancellation; one transaction, no salon decision or refund.
++const {ledgerPath,dayKey}=require('./booking-ledger-v147.cjs');
++const {summarizeGroup}=require('./booking-group-summary-v161.cjs');
++const {transition}=require('./booking-domain.cjs');
++const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
++const revision=x=>Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
++const cancellable=b=>['pending','confirmed','skipped'].includes(b.state);
++const fail=code=>{throw Object.assign(new Error(code),{code});};
++function input(request,preview){
++ const uid=request?.auth?.uid,d=request?.data;
++ if(!valid(uid))fail('unauthenticated');
++ if(!request?.app)fail('failed-precondition');
++ const fields=preview?['salonId','bookingId']:['salonId','bookingId','scope','expectedRevision','expectedRevisions'];
++ if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!fields.includes(k))||!valid(d.salonId)||!valid(d.bookingId))fail('invalid-argument');
++ if(!preview&&(!['booking','group'].includes(d.scope)||!revision(d.expectedRevision)))fail('invalid-argument');
++ if(!preview&&d.scope==='booking'&&Object.hasOwn(d,'expectedRevisions'))fail('invalid-argument');
++ if(!preview&&d.scope==='group'){
++  const r=d.expectedRevisions;
++  if(!r||typeof r!=='object'||Array.isArray(r)||Object.keys(r).length<2||Object.keys(r).length>8||Object.entries(r).some(([id,v])=>!valid(id)||!revision(v)))fail('invalid-argument');
++ }
++ return {uid,d};
++}
++async function loadOwned({db,tx,uid,d}){
++ const ref=db.doc(`salons/${d.salonId}/bookings/${d.bookingId}`),snap=await tx.get(ref);
++ if(!snap.exists)fail('not-found');
++ const b=snap.data();
++ if(b.id!==d.bookingId||b.salonId!==d.salonId||b.customerUid!==uid)fail('permission-denied');
++ if(!revision(b.revision))fail('failed-precondition');
++ if(b.groupId==null)return {anchor:b,members:[{ref,b}],groupRef:null};
++ if(!valid(b.groupId))fail('failed-precondition');
++ const groupRef=db.doc(`salons/${d.salonId}/bookingGroups/${b.groupId}`),groupSnap=await tx.get(groupRef);
++ if(!groupSnap.exists)fail('failed-precondition');
++ const group=groupSnap.data(),ids=group.bookingIds;
++ if(group.salonId!==d.salonId||group.customerUid!==uid)fail('permission-denied');
++ if(!Array.isArray(ids)||ids.length<2||ids.length>8||ids.some(id=>!valid(id))||new Set(ids).size!==ids.length||!ids.includes(b.id))fail('failed-precondition');
++ const members=[];
++ for(const id of ids){
++  const memberRef=id===b.id?ref:db.doc(`salons/${d.salonId}/bookings/${id}`);
++  const s=id===b.id?snap:await tx.get(memberRef);
++  if(!s.exists)fail('failed-precondition');
++  const item=s.data();
++  if(item.id!==id||item.salonId!==d.salonId||item.customerUid!==uid||item.groupId!==b.groupId||!revision(item.revision))fail('failed-precondition');
++  members.push({ref:memberRef,b:item});
++ }
++ return {anchor:b,members,groupRef};
++}
++function createCustomerCancellation({db,now=Date.now}){
++ if(!db?.doc||!db?.runTransaction)throw Error('invalid firestore');
++ const run=preview=>async request=>{
++  try{
++   const {uid,d}=input(request,preview);
++   return await db.runTransaction(async tx=>{
++    const {anchor,members,groupRef}=await loadOwned({db,tx,uid,d});
++    if(preview)return {ok:true,group:!!groupRef,bookings:members.map(({b})=>({id:b.id,revision:b.revision,state:b.state,serviceId:b.serviceId}))};
++    if(anchor.revision!==d.expectedRevision)fail('aborted');
++    if(d.scope==='group'){
++     if(!groupRef)fail('invalid-argument');
++     if(Object.keys(d.expectedRevisions).length!==members.length||members.some(({b})=>!Object.hasOwn(d.expectedRevisions,b.id)||d.expectedRevisions[b.id]!==b.revision))fail('aborted');
++    }
++    const targets=d.scope==='group'?members.filter(({b})=>cancellable(b)):members.filter(({b})=>b.id===d.bookingId);
++    if(!targets.length||targets.some(({b})=>!cancellable(b)))fail('failed-precondition');
++    const changed=new Map(targets.map(({b})=>[b.id,transition(b,'cancel',{role:'customer',verified:true})]));
++    const summary=groupRef?summarizeGroup(members.map(({b})=>changed.get(b.id)||b)):null;
++    if(groupRef&&!summary.ok)fail('failed-precondition');
++    // Stage releases: multiple services can share a ledger. Read ALL before writing.
++    const ledgers=new Map();
++    for(const {b} of targets){
++     if(!['direct','advance'].includes(b.kind))fail('failed-precondition');
++     if(b.kind!=='advance'||b.state==='pending')continue;
++     if(!valid(b.employeeId)||!Number.isSafeInteger(b.appointmentAt)||b.appointmentAt<0)fail('failed-precondition');
++     const path=ledgerPath(d.salonId,b.employeeId,b.appointmentAt);
++     if(!ledgers.has(path)){
++      const ref=db.doc(path),snap=await tx.get(ref);
++      if(!snap.exists)fail('failed-precondition');
++      const ledger=snap.data();
++      if(ledger.employeeId!==b.employeeId||ledger.day!==dayKey(b.appointmentAt)||!Array.isArray(ledger.reservations))fail('failed-precondition');
++      ledgers.set(path,{ref,reservations:ledger.reservations});
++     }
++     const ledger=ledgers.get(path),matches=ledger.reservations.filter(r=>r.bookingId===b.id&&r.status!=='cancelled');
++     if(matches.length!==1||matches[0].start!==b.appointmentAt)fail('failed-precondition');
++     ledger.reservations=ledger.reservations.map(r=>r===matches[0]?{...r,status:'cancelled'}:r);
++    }
++    const at=now();
++    if(!Number.isSafeInteger(at)||at<0)fail('internal');
++    for(const ledger of ledgers.values())tx.update(ledger.ref,{reservations:ledger.reservations});
++    for(const {ref,b} of targets){
++     tx.update(ref,{state:'cancelled',revision:b.revision+1,
++      cancellation:{cancelledBy:uid,cancelledAt:at},
++      cancelRequest:{status:'cancelled',decidedBy:uid,decidedAt:at},
++      ...(b.amendment?.status==='pending'?{amendment:{...b.amendment,status:'voided',decidedAt:at}}:{})});
++    }
++    if(groupRef){const {ok,...fields}=summary;tx.update(groupRef,fields);}
++    return {ok:true,bookings:targets.map(({b})=>({id:b.id,state:'cancelled',revision:b.revision+1}))};
++   });
++  }catch(e){return {ok:false,code:['unauthenticated','failed-precondition','invalid-argument','not-found','permission-denied','aborted'].includes(e?.code)?e.code:'internal'};}
++ };
++ return {preview:run(true),cancel:run(false)};
++}
++module.exports={createCustomerCancellation};
+--- /dev/null
++++ b/functions/booking-cancel-v164.test.cjs
+@@ -0,0 +1,125 @@
++'use strict';
++const test=require('node:test'),assert=require('node:assert/strict');
++const {createCustomerCancellation}=require('./booking-cancel-v164.cjs');
++const {createGroupChangeHandler}=require('./booking-group-change-v142.cjs');
++const at=Date.UTC(2026,10,16,9),base='salons/s/';
++function fixture({group=true,kind='direct',state='confirmed',sharedLedger=false}={}){
++ const docs=new Map();
++ const booking=(id,price,offset=0)=>({id,salonId:'s',customerUid:'c',serviceId:id,kind,state,number:price/100,revision:0,priceHalalas:price,...(group?{groupId:'g'}:{}),...(kind==='advance'?{employeeId:sharedLedger?'e':id,appointmentAt:at+offset}:{})});
++ docs.set(base+'bookings/a',booking('a',1000));
++ if(group){docs.set(base+'bookings/b',booking('b',2000,3600000));docs.set(base+'bookingGroups/g',{salonId:'s',customerUid:'c',bookingIds:['a','b'],state,totalPriceHalalas:3000});}
++ for(const b of [...docs.values()].filter(b=>b.id&&b.kind==='advance'&&b.state!=='pending')){
++  const path=base+`employeeDayLedgers/${b.employeeId}_2026-11-16`;
++  if(!docs.has(path))docs.set(path,{employeeId:b.employeeId,day:'2026-11-16',reservations:[]});
++  docs.get(path).reservations.push({bookingId:b.id,start:b.appointmentAt,durationMinutes:30,status:'held'});
++ }
++ let writeCount=0,tail=Promise.resolve();
++ // Serialized transactions model committed revisions; staged writes roll back on throw.
++ // Assert Firestore's all-reads-before-writes constraint independently of the code.
++ const db={doc:path=>({path}),runTransaction:fn=>{
++  const run=tail.then(async()=>{
++   const writes=[];
++   const result=await fn({get:async ref=>{
++    assert.equal(writes.length,0,'read after write');
++    const data=docs.get(ref.path);return {exists:!!data,data:()=>structuredClone(data)};
++   },update:(ref,fields)=>{assert.ok(docs.has(ref.path));writes.push([ref.path,structuredClone(fields)]);}});
++   for(const [path,fields] of writes){docs.set(path,{...docs.get(path),...fields});writeCount++;}
++   return result;
++  });tail=run.catch(()=>{});return run;
++ }};
++ const api=createCustomerCancellation({db,now:()=>123});
++ const req=(changes={},uid='c')=>({auth:{uid},app:{},data:{salonId:'s',bookingId:'a',scope:'booking',expectedRevision:0,...changes}});
++ return {docs,db,api,req,writeCount:()=>writeCount};
++}
++for(const kind of ['direct','advance'])for(const state of ['pending','confirmed','skipped']){
++ test(`${kind} ${state}: customer cancels individual booking without staff`,async()=>{
++  const f=fixture({group:false,kind,state});const r=await f.api.cancel(f.req());
++  assert.equal(r.ok,true);const b=f.docs.get(base+'bookings/a');assert.equal(b.state,'cancelled');assert.equal(b.revision,1);assert.equal(b.number,10);assert.equal(b.cancellation.cancelledBy,'c');
++ });
++}
++test('one service cancellation adjusts group price, leaves sibling and queue numbers intact',async()=>{
++ const f=fixture();const sibling=structuredClone(f.docs.get(base+'bookings/b'));
++ assert.equal((await f.api.cancel(f.req())).ok,true);
++ assert.deepEqual(f.docs.get(base+'bookings/b'),sibling);assert.equal(f.docs.get(base+'bookingGroups/g').totalPriceHalalas,2000);assert.equal(f.docs.get(base+'bookingGroups/g').state,'confirmed');
++});
++test('whole group cancellation releases shared ledger once without losing other reservations',async()=>{
++ const f=fixture({kind:'advance',sharedLedger:true}),path=base+'employeeDayLedgers/e_2026-11-16';
++ f.docs.get(path).reservations.push({bookingId:'outside',start:at+7200000,status:'held'});
++ const r=await f.api.cancel(f.req({scope:'group',expectedRevisions:{a:0,b:0}}));
++ assert.equal(r.ok,true);assert.equal(r.bookings.length,2);assert.deepEqual(f.docs.get(path).reservations.map(x=>x.status),['cancelled','cancelled','held']);
++ assert.equal(f.docs.get(base+'bookingGroups/g').totalPriceHalalas,0);assert.equal(f.docs.get(base+'bookingGroups/g').state,'cancelled');
++});
++test('whole group cancellation reads separate ledgers before any writes',async()=>{
++ const f=fixture({kind:'advance'});assert.equal((await f.api.cancel(f.req({scope:'group',expectedRevisions:{a:0,b:0}}))).ok,true);
++ assert.equal(f.docs.get(base+'employeeDayLedgers/a_2026-11-16').reservations[0].status,'cancelled');assert.equal(f.docs.get(base+'employeeDayLedgers/b_2026-11-16').reservations[0].status,'cancelled');
++});
++test('later invalid ledger rolls back ALL releases and bookings',async()=>{
++ const f=fixture({kind:'advance'});f.docs.delete(base+'employeeDayLedgers/b_2026-11-16');
++ const before=structuredClone([...f.docs]);const r=await f.api.cancel(f.req({scope:'group',expectedRevisions:{a:0,b:0}}));
++ assert.equal(r.code,'failed-precondition');assert.equal(f.writeCount(),0);assert.deepEqual([...f.docs],before);
++});
++test('wrong reserved start cannot release another interval',async()=>{
++ const f=fixture({group:false,kind:'advance'});f.docs.get(base+'employeeDayLedgers/a_2026-11-16').reservations[0].start++;
++ assert.equal((await f.api.cancel(f.req())).code,'failed-precondition');assert.equal(f.writeCount(),0);
++});
++test('whole group keeps completed services and their historical price',async()=>{
++ const f=fixture();f.docs.get(base+'bookings/b').state='completed';
++ const r=await f.api.cancel(f.req({scope:'group',expectedRevisions:{a:0,b:0}}));assert.equal(r.ok,true);assert.equal(r.bookings.length,1);
++ assert.equal(f.docs.get(base+'bookings/b').state,'completed');assert.equal(f.docs.get(base+'bookingGroups/g').totalPriceHalalas,2000);assert.equal(f.docs.get(base+'bookingGroups/g').state,'completed');
++});
++for(const state of ['completed','cancelled','rejected'])test(`terminal ${state} cannot be cancelled`,async()=>{
++ const f=fixture({group:false,state});assert.equal((await f.api.cancel(f.req())).code,'failed-precondition');assert.equal(f.writeCount(),0);
++});
++test('unauthenticated, missing App Check, foreign owner and salon staff are blocked',async()=>{
++ const f=fixture();const r=f.req();delete r.auth;assert.equal((await f.api.cancel(r)).code,'unauthenticated');
++ const noApp=f.req();delete noApp.app;assert.equal((await f.api.cancel(noApp)).code,'failed-precondition');
++ for(const uid of ['other','manager']){assert.equal((await f.api.cancel(f.req({},uid))).code,'permission-denied');}
++ assert.equal(f.writeCount(),0);
++});
++test('forged group or sibling ownership fails closed',async()=>{
++ for(const target of ['bookingGroups/g','bookings/b']){const f=fixture();f.docs.get(base+target).customerUid='other';assert.equal((await f.api.cancel(f.req())).ok,false);assert.equal(f.writeCount(),0);}
++});
++test('stale anchor and any stale group sibling block cancellation',async()=>{
++ const f=fixture();f.docs.get(base+'bookings/b').revision=1;
++ assert.equal((await f.api.cancel(f.req({expectedRevision:1}))).code,'aborted');
++ assert.equal((await f.api.cancel(f.req({scope:'group',expectedRevisions:{a:0,b:0}}))).code,'aborted');assert.equal(f.writeCount(),0);
++});
++test('group confirmation revisions cannot omit, add or forge members',async()=>{
++ for(const revisions of [{a:0,b:0,extra:0},{a:0,extra:0},{a:0,b:-1}]){
++  const f=fixture();assert.equal((await f.api.cancel(f.req({scope:'group',expectedRevisions:revisions}))).ok,false);assert.equal(f.writeCount(),0);
++ }
++});
++test('malformed and missing groups cannot bypass summary validation',async()=>{
++ for(const change of [f=>f.docs.delete(base+'bookingGroups/g'),f=>f.docs.get(base+'bookings/a').groupId='../x',f=>f.docs.get(base+'bookingGroups/g').bookingIds=['a','a']]){
++  const f=fixture();change(f);assert.equal((await f.api.cancel(f.req())).code,'failed-precondition');assert.equal(f.writeCount(),0);
++ }
++});
++test('duplicate concurrent requests commit one cancellation and one revision',async()=>{
++ const f=fixture();const results=await Promise.all([f.api.cancel(f.req()),f.api.cancel(f.req())]);
++ assert.equal(results.filter(r=>r.ok).length,1);assert.equal(results.filter(r=>r.code==='aborted').length,1);assert.equal(f.docs.get(base+'bookings/a').revision,1);
++});
++test('legacy pending request can be superseded by customer without salon decision',async()=>{
++ const f=fixture();Object.assign(f.docs.get(base+'bookings/a'),{cancelRequest:{status:'pending',requestedBy:'c'},amendment:{status:'pending',proposal:{priceHalalas:999}}});
++ assert.equal((await f.api.cancel(f.req())).ok,true);assert.equal(f.docs.get(base+'bookings/a').cancelRequest.status,'cancelled');assert.equal(f.docs.get(base+'bookings/a').amendment.status,'voided');
++});
++test('preview is owner-only, bounded, read-only and excludes PII/payment data',async()=>{
++ const f=fixture();Object.assign(f.docs.get(base+'bookings/a'),{phone:'secret',bank:'secret',priceHalalas:9876});
++ const req={auth:{uid:'c'},app:{},data:{salonId:'s',bookingId:'a'}};
++ const r=await f.api.preview(req);assert.equal(r.ok,true);assert.equal(r.bookings.length,2);assert.deepEqual(Object.keys(r.bookings[0]).sort(),['id','revision','serviceId','state']);assert.equal(f.writeCount(),0);
++ assert.equal((await f.api.preview({...req,auth:{uid:'other'}})).code,'permission-denied');
++});
++test('old client requestCancel cancels directly; staff approve/reject no longer exist',async()=>{
++ const f=fixture(),handler=createGroupChangeHandler({db:f.db,now:()=>123});
++ const req={auth:{uid:'c'},app:{},data:{salonId:'s',groupId:'g',bookingId:'a',action:'requestCancel',expectedRevision:0}};
++ assert.equal((await handler(req)).state,'cancelled');
++ for(const action of ['approveCancel','rejectCancel'])assert.equal((await handler({...req,auth:{uid:'manager'},data:{...req.data,action,expectedRevision:1}})).code,'invalid-argument');
++});
++test('legacy route rejects forged group ID',async()=>{
++ const f=fixture(),handler=createGroupChangeHandler({db:f.db});
++ assert.equal((await handler({auth:{uid:'c'},app:{},data:{salonId:'s',groupId:'other',bookingId:'a',action:'requestCancel',expectedRevision:0}})).code,'permission-denied');assert.equal(f.writeCount(),0);
++});
++test('unexpected fields, invalid scope, malformed IDs and revisions rejected',async()=>{
++ for(const changes of [{customerUid:'other'},{scope:'all'},{bookingId:'../x'},{expectedRevision:-1},{expectedRevision:Number.MAX_SAFE_INTEGER},{expectedRevisions:{a:0,b:0}}]){
++  const f=fixture();assert.equal((await f.api.cancel(f.req(changes))).code,'invalid-argument');assert.equal(f.writeCount(),0);
++ }
++});
+--- a/functions/booking-domain.cjs
++++ b/functions/booking-domain.cjs
+@@ -18,8 +18,7 @@
+   if (action === 'cancel') {
+     assertActor(actor,'customer');
+     if (![STATES.PENDING,STATES.CONFIRMED,STATES.SKIPPED].includes(booking.state)) throw new Error('invalid transition');
+-    // Customer cancellation remains a request, not an automatic cancellation.
+-    throw new Error('salon approval required for cancellation');
++    return Object.freeze({...booking,state:STATES.CANCELLED,revision:booking.revision+1});
+   }
+   assertActor(actor,'salon');
+   const allowed = {
+--- a/functions/booking-group-change-v142.cjs
++++ b/functions/booking-group-change-v142.cjs
+@@ -1,61 +1,25 @@
+ 'use strict';
+-// V142: per-service cancellation request and salon decision. Never cancels automatically.
+-const {releaseInterval}=require('./booking-ledger-v147.cjs');
+-const ID=/^[A-Za-z0-9_-]{1,100}$/;
+-const valid=x=>typeof x==='string'&&ID.test(x);
+-const {summarizeGroup}=require('./booking-group-summary-v161.cjs');
++// V164: old customer requestCancel commits directly; salon decisions are retired.
++const {createCustomerCancellation}=require('./booking-cancel-v164.cjs');
++const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
+ function createGroupChangeHandler({db,now=Date.now}){
+  if(!db?.doc||!db?.runTransaction)throw Error('invalid firestore');
+  return async request=>{
+-  const uid=request?.auth?.uid,d=request?.data;
+-  if(!valid(uid))return {ok:false,code:'unauthenticated'};
++  if(!valid(request?.auth?.uid))return {ok:false,code:'unauthenticated'};
+   if(!request?.app)return {ok:false,code:'failed-precondition'};
+-  if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!['salonId','groupId','bookingId','action','expectedRevision'].includes(k))||!valid(d.salonId)||!valid(d.groupId)||!valid(d.bookingId)||!['requestCancel','approveCancel','rejectCancel'].includes(d.action)||!Number.isSafeInteger(d.expectedRevision)||d.expectedRevision<0)return {ok:false,code:'invalid-argument'};
+-  const groupRef=db.doc(`salons/${d.salonId}/bookingGroups/${d.groupId}`);
+-  const bookingRef=db.doc(`salons/${d.salonId}/bookings/${d.bookingId}`);
+-  const staffRef=db.doc(`salons/${d.salonId}/staff/${uid}`);
+-  try{
+-   return await db.runTransaction(async tx=>{
+-    const groupSnap=await tx.get(groupRef),bookingSnap=await tx.get(bookingRef);
+-    const staffSnap=d.action==='requestCancel'?null:await tx.get(staffRef);
+-    if(!groupSnap.exists||!bookingSnap.exists)return {ok:false,code:'not-found'};
+-    const group=groupSnap.data(),b=bookingSnap.data();
+-    if(group.salonId!==d.salonId||!valid(group.customerUid)||b.customerUid!==group.customerUid||b.salonId!==d.salonId||b.groupId!==d.groupId||b.id!==d.bookingId||!Array.isArray(group.bookingIds)||!group.bookingIds.includes(d.bookingId))return {ok:false,code:'permission-denied'};
+-    if(b.revision!==d.expectedRevision)return {ok:false,code:'aborted'};
+-    if(d.action==='requestCancel'){
+-     if(group.customerUid!==uid||b.customerUid!==uid)return {ok:false,code:'permission-denied'};
+-     if(!['pending','confirmed','skipped'].includes(b.state)||b.cancelRequest?.status==='pending')return {ok:false,code:'failed-precondition'};
+-     tx.update(bookingRef,{cancelRequest:{status:'pending',requestedBy:uid,requestedAt:now()},revision:b.revision+1});
+-     return {ok:true,bookingId:d.bookingId,state:b.state,cancelRequestStatus:'pending',revision:b.revision+1};
+-    }
+-    if(!staffSnap.exists||staffSnap.data()?.active!==true||!['owner','manager','reception'].includes(staffSnap.data()?.role))return {ok:false,code:'permission-denied'};
+-    if(b.cancelRequest?.status!=='pending'||b.cancelRequest.requestedBy!==group.customerUid||!['pending','confirmed','skipped'].includes(b.state))return {ok:false,code:'failed-precondition'};
+-    const approved=d.action==='approveCancel';
+-    if(approved){
+-     // Read every sibling before writes; group status and price commit with the cancellation.
+-     if(group.bookingIds.length<2||group.bookingIds.length>8||new Set(group.bookingIds).size!==group.bookingIds.length||group.bookingIds.some(id=>!valid(id)))return {ok:false,code:'failed-precondition'};
+-     const siblings=[];
+-     for(const id of group.bookingIds){
+-      if(id===d.bookingId){siblings.push({...b,state:'cancelled'});continue;}
+-      const snap=await tx.get(db.doc(`salons/${d.salonId}/bookings/${id}`));
+-      if(!snap.exists)return {ok:false,code:'failed-precondition'};
+-      const item=snap.data();
+-      if(item.id!==id||item.groupId!==d.groupId||item.salonId!==d.salonId||item.customerUid!==group.customerUid||!Number.isSafeInteger(item.revision)||item.revision<0)return {ok:false,code:'failed-precondition'};
+-      siblings.push(item);
+-     }
+-    if(approved&&b.kind==='advance'&&['confirmed','skipped'].includes(b.state)){
+-     if(!valid(b.employeeId)||!Number.isSafeInteger(b.appointmentAt))return {ok:false,code:'failed-precondition'};
+-     const released=await releaseInterval({db,tx,salonId:d.salonId,employeeId:b.employeeId,bookingId:b.id,start:b.appointmentAt});
+-     if(!released.ok)return {ok:false,code:'failed-precondition',reason:released.reason};
+-    }
+-     const summary=summarizeGroup(siblings);
+-     if(!summary.ok)return {ok:false,code:'failed-precondition'};
+-     tx.update(groupRef,{state:summary.state,activeServiceCount:summary.activeServiceCount,cancelledServiceCount:summary.cancelledServiceCount,totalPriceHalalas:summary.totalPriceHalalas});
+-    }
+-    tx.update(bookingRef,{state:approved?'cancelled':b.state,cancelRequest:{...b.cancelRequest,status:approved?'approved':'rejected',decidedBy:uid,decidedAt:now()},revision:b.revision+1});
+-    return {ok:true,bookingId:d.bookingId,state:approved?'cancelled':b.state,cancelRequestStatus:approved?'approved':'rejected',revision:b.revision+1};
+-   });
+-  }catch{return {ok:false,code:'internal'};}
++  const d=request.data;
++  if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!['salonId','groupId','bookingId','action','expectedRevision'].includes(k))||!valid(d.groupId)||!valid(d.salonId)||!valid(d.bookingId)||!['requestCancel','cancel'].includes(d.action))return {ok:false,code:'invalid-argument'};
++  // Bind the legacy group ID in the SAME transaction as all other validation.
++  const boundDb={doc:db.doc.bind(db),runTransaction:fn=>db.runTransaction(async tx=>{
++   const snap=await tx.get(db.doc(`salons/${d.salonId}/bookings/${d.bookingId}`));
++   if(!snap.exists)return {ok:false,code:'not-found'};
++   if(snap.data().groupId!==d.groupId)return {ok:false,code:'permission-denied'};
++   return fn(tx);
++  })};
++  const result=await createCustomerCancellation({db:boundDb,now}).cancel({...request,data:{salonId:d.salonId,bookingId:d.bookingId,scope:'booking',expectedRevision:d.expectedRevision}});
++  if(!result.ok)return result;
++  const b=result.bookings[0];
++  return {...result,bookingId:b.id,state:b.state,revision:b.revision,cancelRequestStatus:'cancelled'};
+  };
+ }
+ module.exports={createGroupChangeHandler};
+--- a/functions/booking-group-transaction-v162.test.cjs
++++ b/functions/booking-group-transaction-v162.test.cjs
+@@ -1,24 +1,25 @@
+ 'use strict';
+ const test=require('node:test');const assert=require('node:assert/strict');
+ const {createGroupChangeHandler}=require('./booking-group-change-v142.cjs');
+-function fixture(action='approveCancel', ledger=true){
++function fixture(action='requestCancel', ledger=true){
+  const base='salons/s1/';const docs=new Map([
+  [base+'bookingGroups/g1',{salonId:'s1',customerUid:'customer',bookingIds:['b1','b2']}],
+  [base+'bookings/b1',{id:'b1',salonId:'s1',groupId:'g1',customerUid:'customer',revision:1,kind:'advance',state:'confirmed',employeeId:'e1',appointmentAt:1763200000000,priceHalalas:2000,cancelRequest:{status:'pending',requestedBy:'customer'}}],
+- [base+'bookings/b2',{id:'b2',salonId:'s1',groupId:'g1',customerUid:'customer',revision:0,kind:'advance',state:'confirmed',priceHalalas:3000}],
+- [base+'staff/manager',{active:true,role:'manager'}]
++ [base+'bookings/b2',{id:'b2',salonId:'s1',groupId:'g1',customerUid:'customer',revision:0,kind:'advance',state:'confirmed',priceHalalas:3000}]
+  ]);
+  const day=new Date(1763200000000).toISOString().slice(0,10);
+  if(ledger)docs.set(base+`employeeDayLedgers/e1_${day}`,{employeeId:'e1',day,reservations:[{bookingId:'b1',start:1763200000000,durationMinutes:60,status:'held'}]});
+- let writes=false;const db={doc:path=>({path}),runTransaction:async fn=>fn({get:async ref=>{assert.equal(writes,false,'Firestore read after write');const data=docs.get(ref.path);return {exists:!!data,data:()=>data};},update:(ref,changes)=>{writes=true;docs.set(ref.path,{...docs.get(ref.path),...changes});}})};
++ const db={doc:path=>({path}),runTransaction:async fn=>{
++  const writes=[];const result=await fn({get:async ref=>{assert.equal(writes.length,0,'Firestore read after write');const data=docs.get(ref.path);return {exists:!!data,data:()=>structuredClone(data)};},update:(ref,changes)=>writes.push([ref.path,changes])});
++  for(const [path,changes] of writes)docs.set(path,{...docs.get(path),...changes});return result;
++ }};
+  const handler=createGroupChangeHandler({db,now:()=>123});
+- return {docs,run:()=>handler({auth:{uid:'manager'},app:{},data:{salonId:'s1',groupId:'g1',bookingId:'b1',action,expectedRevision:1}})};
++ return {docs,run:(uid='customer')=>handler({auth:{uid},app:{},data:{salonId:'s1',groupId:'g1',bookingId:'b1',action,expectedRevision:1}})};
+ }
+-test('approved cancellation reads siblings and ledger before any writes',async()=>{const f=fixture();assert.equal((await f.run()).ok,true);assert.equal(f.docs.get('salons/s1/bookingGroups/g1').totalPriceHalalas,3000);assert.equal(f.docs.get('salons/s1/bookings/b2').state,'confirmed');});
+-test('missing ledger rejects cancellation without modifying booking',async()=>{const f=fixture('approveCancel',false);assert.equal((await f.run()).ok,false);assert.equal(f.docs.get('salons/s1/bookings/b1').state,'confirmed');});
+-test('rejection preserves booking and ledger',async()=>{const f=fixture('rejectCancel');assert.equal((await f.run()).ok,true);assert.equal(f.docs.get('salons/s1/bookings/b1').state,'confirmed');});
+-
+-test('cross-customer booking cannot be cancelled by staff',async()=>{const f=fixture();f.docs.get('salons/s1/bookings/b1').customerUid='other';assert.equal((await f.run()).code,'permission-denied');});
+-test('forged cancellation requester cannot be approved',async()=>{const f=fixture();f.docs.get('salons/s1/bookings/b1').cancelRequest.requestedBy='other';assert.equal((await f.run()).code,'failed-precondition');});
++test('direct customer cancellation reads siblings and ledger before writes',async()=>{const f=fixture();assert.equal((await f.run()).ok,true);assert.equal(f.docs.get('salons/s1/bookingGroups/g1').totalPriceHalalas,3000);assert.equal(f.docs.get('salons/s1/bookings/b2').state,'confirmed');});
++test('missing ledger rejects cancellation without modifying booking',async()=>{const f=fixture('requestCancel',false);assert.equal((await f.run()).ok,false);assert.equal(f.docs.get('salons/s1/bookings/b1').state,'confirmed');});
++test('staff reject action is retired and preserves booking',async()=>{const f=fixture('rejectCancel');assert.equal((await f.run('manager')).code,'invalid-argument');assert.equal(f.docs.get('salons/s1/bookings/b1').state,'confirmed');});
++test('cross-customer booking cannot be cancelled',async()=>{const f=fixture();f.docs.get('salons/s1/bookings/b1').customerUid='other';assert.equal((await f.run()).code,'permission-denied');});
++test('staff cannot cancel a customer booking through legacy route',async()=>{const f=fixture();assert.equal((await f.run('manager')).code,'permission-denied');});
+ test('unrelated sibling blocks group cancellation',async()=>{const f=fixture();f.docs.get('salons/s1/bookings/b2').customerUid='other';assert.equal((await f.run()).code,'failed-precondition');});
+-test('pending advance booking cancellation needs no ledger',async()=>{const f=fixture('approveCancel',false);f.docs.get('salons/s1/bookings/b1').state='pending';const result=await f.run();assert.equal(result.ok,true);assert.equal(f.docs.get('salons/s1/bookingGroups/g1').totalPriceHalalas,3000);});
++test('pending advance booking cancellation needs no ledger',async()=>{const f=fixture('requestCancel',false);f.docs.get('salons/s1/bookings/b1').state='pending';const result=await f.run();assert.equal(result.ok,true);assert.equal(f.docs.get('salons/s1/bookingGroups/g1').totalPriceHalalas,3000);});
+--- a/functions/booking-list-v155.cjs
++++ b/functions/booking-list-v155.cjs
+@@ -30,8 +30,7 @@
+       if(Number.isSafeInteger(a.priceHalalas)&&a.priceHalalas>=0&&a.priceHalalas<=100000000)proposal.priceHalalas=a.priceHalalas;
+       if(Object.keys(proposal).length)amendment={status:'pending',groupId:b.groupId,proposal};
+     }
+-    const cancelRequest=valid(b.groupId)&&b.cancelRequest?.status==='pending'?{status:'pending',groupId:b.groupId}:null;
+-    bookings.push({id:b.id,salonId:b.salonId,serviceId:b.serviceId,kind:b.kind,state:b.state,number:b.number??null,revision:b.revision,appointmentAt:b.appointmentAt??null,requestedAt:b.requestedAt??null,...(amendment?{amendment}:{}),...(cancelRequest?{cancelRequest}:{}),...(valid(b.groupId)?{groupId:b.groupId}:{})});
++    bookings.push({id:b.id,salonId:b.salonId,serviceId:b.serviceId,kind:b.kind,state:b.state,number:b.number??null,revision:b.revision,appointmentAt:b.appointmentAt??null,requestedAt:b.requestedAt??null,...(amendment?{amendment}:{}),...(valid(b.groupId)?{groupId:b.groupId}:{})});
+    }
+    bookings.sort((a,b)=>(b.requestedAt??0)-(a.requestedAt??0));
+    return {ok:true,bookings:bookings.map(({requestedAt,...b})=>b)};
+--- a/functions/booking-views-v139.cjs
++++ b/functions/booking-views-v139.cjs
+@@ -4,7 +4,6 @@
+ const valid=x=>typeof x==='string'&&ID.test(x);
+ function project(b,staff){
+  const result={id:b.id,salonId:b.salonId,serviceId:b.serviceId,kind:b.kind,state:b.state,number:b.number??null,revision:b.revision,appointmentAt:b.appointmentAt??null};
+- if(staff&&valid(b.groupId)&&b.cancelRequest?.status==='pending')result.cancelRequest={status:'pending',groupId:b.groupId};
+  // Staff list deliberately contains no customer names, phone numbers, prices or bank details.
+  return result;
+ }
+--- a/functions/index.cjs
++++ b/functions/index.cjs
+@@ -92,12 +92,26 @@
+  catch(e){if(e instanceof HttpsError)throw e;throw new HttpsError('internal','تعذر إنشاء الحجز المتعدد');}
+ });
+ 
+-// V142: per-service cancellation requests require salon decision.
++// V164: compatibility route for immediate customer cancellation; no salon decision.
+ const {createGroupChangeHandler}=require('./booking-group-change-v142.cjs');
+ const groupChangeHandler=createGroupChangeHandler({db:getFirestore()});
+ exports.multiBookingServiceCancel=onCall({region:'me-central2',enforceAppCheck:true},async request=>{
+  try{const result=await groupChangeHandler(request);if(result.ok)return result;throw new HttpsError(result.code,result.code);}
+  catch(e){if(e instanceof HttpsError)throw e;throw new HttpsError('internal','تعذر معالجة طلب الإلغاء');}
++});
++
++// V164: cancellation and read-only group confirmation snapshot, both owner-bound.
++const {createCustomerCancellation}=require('./booking-cancel-v164.cjs');
++const customerCancellationV164=createCustomerCancellation({db:getFirestore()});
++exports.customerBookingCancel=onCall({region:'me-central2',enforceAppCheck:true},async request=>{
++ const result=await customerCancellationV164.cancel(request);
++ if(result.ok)return result;
++ throw new HttpsError(result.code,result.code);
++});
++exports.customerBookingCancellationPreview=onCall({region:'me-central2',enforceAppCheck:true},async request=>{
++ const result=await customerCancellationV164.preview(request);
++ if(result.ok)return result;
++ throw new HttpsError(result.code,result.code);
+ });
+ 
+ // V143: two-party booking amendment. Never apply proposed values before customer acceptance.

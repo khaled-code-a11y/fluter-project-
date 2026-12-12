@@ -1,0 +1,12 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const screen=fs.readFileSync('flutter/lib/salon_gift_recovery_screen_v105.dart','utf8');
+const entry=fs.readFileSync('flutter/lib/salon_manager_gift_entry_v107.dart','utf8');
+test('role check calls server authorization endpoint',()=>assert.match(screen,/httpsCallable\('salonGiftManagerAccess'/));
+test('role check uses salon id',()=>assert.match(screen,/\{'salonId': salon\}/));
+test('role probe rechecks without periodic polling',()=>{assert.match(screen,/_checkRole\(\)/);assert.doesNotMatch(screen,/Timer\.periodic/)});
+test('role revocation clears visible result',()=>assert.match(screen,/if \(!allowed\) \{\s*_showRoleCheckFailure\(\)/));
+test('inspection checks role again before displaying response',()=>assert.match(screen,/if \(!await _checkRoleFresh\(\)\) return/));
+test('entry binds salon and functions to protected screen',()=>{assert.match(entry,/salonId: salonId, functions: functions/);assert.match(entry,/functions: widget.functions, api: api/)});
+test('lifecycle observer removed on dispose',()=>assert.match(screen,/WidgetsBinding\.instance\.removeObserver\(this\)/));

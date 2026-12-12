@@ -1,0 +1,8 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {createBookingViews}=require('./functions/booking-views-v139.cjs');
+const booking={id:'b1',salonId:'s1',serviceId:'hair',kind:'direct',state:'confirmed',number:2,revision:1,customerUid:'c1',requestedAt:5,phone:'SECRET',price:900,iban:'SECRET'};
+const db={doc:path=>({get:async()=>({exists:path==='salons/s1/bookings/b1'||path==='salons/s1/staff/u1',data:()=>path.includes('/staff/')?{active:true,role:'reception'}:booking})}),collection:()=>({orderBy:()=>({limit:()=>({get:async()=>({docs:[{id:'b1',data:()=>booking}]})})})})};
+const fn=createBookingViews({db});const req=(uid,data)=>({auth:{uid},app:{},data});
+test('reject anonymous and missing app check',async()=>{assert.equal((await fn({data:{}})).code,'unauthenticated');assert.equal((await fn({auth:{uid:'c1'},data:{}})).code,'failed-precondition')});
+test('customer owner only and no private fields',async()=>{let r=await fn(req('c1',{mode:'customer',salonId:'s1',bookingId:'b1'}));assert.equal(r.ok,true);assert.equal(r.bookings[0].phone,undefined);assert.equal(r.bookings[0].price,undefined);assert.equal(r.bookings[0].iban,undefined);assert.equal((await fn(req('c2',{mode:'customer',salonId:'s1',bookingId:'b1'}))).code,'permission-denied')});
+test('staff list minimal and bounded',async()=>{let r=await fn(req('u1',{mode:'staff',salonId:'s1'}));assert.equal(r.bookings.length,1);assert.equal(r.bookings[0].customerUid,undefined);assert.equal((await fn(req('c1',{mode:'staff',salonId:'s1'}))).code,'permission-denied')});
+test('strict request shape',async()=>{assert.equal((await fn(req('c1',{mode:'customer',salonId:'s1',bookingId:'b1',extra:1}))).code,'invalid-argument')});

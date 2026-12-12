@@ -1,0 +1,396 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (SAYH Ⅰ - منصة سيح ون - Contract V164)
+    // ===============================================================
+    //
+    // Collection: /salons/{salonId}
+    // Document ID: salon identifier (string, 1-64 chars)
+    // Fields:
+    //   - id: string (required, 1-64 chars, immutable on update)
+    //   - name: string (required, 1-100 chars)
+    //   - city: string (required, 1-50 chars)
+    //   - neighborhood: string (optional, 0-100 chars)
+    //   - isOpen: bool (required, whether salon is open for discovery/booking)
+    //   - plan: string (optional, allowed: ['free', 'plus', 'vip', 'pro'])
+    //   - logoUrl: string (optional, 0-500 chars)
+    //   - iban: string (optional, 0-40 chars)
+    //   - bankName: string (optional, 0-100 chars)
+    //   - accountHolder: string (optional, 0-100 chars)
+    //   - services: list of maps (optional, max 50 items)
+    //   - employees: list of maps (optional, max 50 items)
+    //   - ownerId: string (optional, salon owner user UID)
+    //   - giftManagerUid: string (optional, manager user UID)
+    //   - giftsEnabled: bool (optional)
+    //   - isActive: bool (optional)
+    //   - createdAt: timestamp | string (optional)
+    //   - updatedAt: timestamp | string (optional)
+    //
+    // Collection: /bookings/{bookingId}
+    // Document ID: booking identifier (string, 1-100 chars)
+    // Fields:
+    //   - salonId: string (required, 1-64 chars, immutable)
+    //   - customerUid: string (required, matches auth UID, immutable)
+    //   - number: int (required, queue ticket turn number >= 0, immutable for customer)
+    //   - state: string (required, ['pending', 'confirmed', 'skipped', 'completed', 'rejected', 'cancelled'])
+    //   - totalPriceSAR: number (required, >= 0, immutable)
+    //   - createdAt: timestamp | string (required, immutable)
+    //   - id: string (optional, 1-100 chars)
+    //   - salonName: string (optional, 1-100 chars)
+    //   - serviceNames: list of strings (optional, max 20 items)
+    //   - employeeName: string | null (optional, max 100 chars)
+    //   - customerName: string (optional, max 100 chars)
+    //   - customerPhone: string (optional, max 25 chars)
+    //   - kind: string (optional, 'direct' or 'advance', immutable)
+    //   - appointmentTime: timestamp | string | null (optional)
+    //   - updatedAt: timestamp | string (optional)
+    //   - cancelledAt: timestamp | string (optional)
+    //   - cancellation: map (optional, cancellation metadata)
+    //   - cancelRequest: map (optional)
+    //
+    // Collection: /gifts/{giftId}
+    // Document ID: gift booking identifier (string, 1-100 chars)
+    // Fields:
+    //   - salonId: string (required, 1-64 chars, immutable)
+    //   - serviceNames: list of strings (required, max 20 items)
+    //   - senderName: string (required, 1-100 chars)
+    //   - recipientName: string (required, 1-100 chars)
+    //   - recipientPhone: string (required, 1-25 chars)
+    //   - status: string (required, workflow state)
+    //   - senderUid: string (optional, sender auth UID, immutable)
+    //   - recipientUid: string (optional, recipient auth UID, immutable)
+    //   - senderPhone: string (optional, max 25 chars)
+    //   - message: string (optional, max 300 chars)
+    //   - totalPriceSAR: number (optional, >= 0, concealed from recipient)
+    //   - priceHalalas: int (optional, >= 0, concealed from recipient)
+    //   - iban: string | null (optional, max 40 chars, concealed from recipient)
+    //   - bankName: string | null (optional, max 100 chars, concealed from recipient)
+    //   - accountHolder: string | null (optional, max 100 chars)
+    //   - createdAt: timestamp | string (optional, immutable)
+    //   - updatedAt: timestamp | string (optional)
+    //
+    // Subcollection: /giftRecipientViews/{uid}/items/{bookingId}
+    // Document ID: bookingId (string, 1-100 chars)
+    // Fields: Price-free recipient projection managed exclusively by backend functions.
+    //
+    // Collection: /system_counters/{counterId}
+    // Document ID: counter key (string, format: [salonId]_[serviceId])
+    // Fields:
+    //   - salonId: string (required, 1-64 chars, immutable)
+    //   - serviceId: string (required, 1-64 chars, immutable)
+    //   - servingNumber: int (required, currently serving queue number >= 0)
+    //   - updatedAt: timestamp | string (optional)
+    //   - lastTicketNumber: int (optional, >= 0)
+    //   - waitingCount: int (optional, >= 0)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.get('admin', false) == true ||
+        request.auth.token.get('role', '') == 'admin'
+      );
+    }
+
+    function isSalonStaff(salonId) {
+      return isAuthenticated() && (
+        isAdmin() ||
+        request.auth.uid == salonId ||
+        request.auth.token.get('salonId', '') == salonId ||
+        request.auth.token.get('role', '') in ['reception', 'receptionist', 'owner', 'admin']
+      );
+    }
+
+    function isSalonOwner(salonId) {
+      return isAuthenticated() && (
+        isAdmin() ||
+        request.auth.uid == salonId ||
+        (request.auth.token.get('salonId', '') == salonId && request.auth.token.get('role', '') in ['owner', 'admin']) ||
+        (resource != null && 'ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
+        (resource != null && 'giftManagerUid' in resource.data && resource.data.giftManagerUid == request.auth.uid)
+      );
+    }
+
+    function isCustomerBookingOwner() {
+      return isAuthenticated() && (
+        (resource != null && 'customerUid' in resource.data && resource.data.customerUid == request.auth.uid) ||
+        (resource != null && 'customerPhone' in resource.data && request.auth.token.get('phone_number', '') == resource.data.customerPhone)
+      );
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Validator Function Pattern)
+    // ===============================================================
+
+    function isValidSalon(data) {
+      let allowed = ['id', 'name', 'city', 'neighborhood', 'isOpen', 'plan', 'logoUrl', 'iban', 'bankName', 'accountHolder', 'services', 'employees', 'ownerId', 'giftManagerUid', 'giftsEnabled', 'isActive', 'createdAt', 'updatedAt'];
+      let required = ['id', 'name', 'city', 'isOpen'];
+      return data.keys().hasOnly(allowed) &&
+             data.keys().hasAll(required) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 50 &&
+             data.isOpen is bool &&
+             (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 100)) &&
+             (!('plan' in data) || data.plan in ['free', 'plus', 'vip', 'pro']) &&
+             (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 500)) &&
+             (!('iban' in data) || (data.iban is string && data.iban.size() <= 40)) &&
+             (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 100)) &&
+             (!('accountHolder' in data) || (data.accountHolder is string && data.accountHolder.size() <= 100)) &&
+             (!('services' in data) || (data.services is list && data.services.size() <= 50)) &&
+             (!('employees' in data) || (data.employees is list && data.employees.size() <= 50)) &&
+             (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() <= 128)) &&
+             (!('giftManagerUid' in data) || (data.giftManagerUid is string && data.giftManagerUid.size() <= 128)) &&
+             (!('giftsEnabled' in data) || data.giftsEnabled is bool) &&
+             (!('isActive' in data) || data.isActive is bool) &&
+             (!('createdAt' in data) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    function isValidBooking(data) {
+      let allowed = ['id', 'salonId', 'salonName', 'serviceNames', 'employeeName', 'customerUid', 'customerName', 'customerPhone', 'state', 'kind', 'number', 'appointmentTime', 'totalPriceSAR', 'createdAt', 'updatedAt', 'cancelledAt', 'cancellation', 'cancelRequest', 'revision', 'serviceId', 'requestedAt', 'appointmentAt', 'groupId', 'amendment'];
+      let required = ['salonId', 'customerUid', 'number', 'state', 'totalPriceSAR', 'createdAt'];
+      let validStates = ['pending', 'confirmed', 'skipped', 'completed', 'rejected', 'cancelled'];
+      return data.keys().hasOnly(allowed) &&
+             data.keys().hasAll(required) &&
+             data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 &&
+             data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+             data.number is int && data.number >= 0 && data.number <= 999999 &&
+             data.state in validStates &&
+             (data.totalPriceSAR is int || data.totalPriceSAR is float) && data.totalPriceSAR >= 0 && data.totalPriceSAR <= 100000 &&
+             (data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 100)) &&
+             (!('salonName' in data) || (data.salonName is string && data.salonName.size() <= 100)) &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100)) &&
+             (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 25)) &&
+             (!('kind' in data) || data.kind in ['direct', 'advance']) &&
+             (!('employeeName' in data) || data.employeeName == null || (data.employeeName is string && data.employeeName.size() <= 100)) &&
+             (!('serviceNames' in data) || (data.serviceNames is list && data.serviceNames.size() <= 20)) &&
+             (!('appointmentTime' in data) || data.appointmentTime == null || data.appointmentTime is timestamp || (data.appointmentTime is string && data.appointmentTime.size() <= 50)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 50)) &&
+             (!('cancelledAt' in data) || data.cancelledAt is timestamp || (data.cancelledAt is string && data.cancelledAt.size() <= 50)) &&
+             (!('cancellation' in data) || data.cancellation is map) &&
+             (!('cancelRequest' in data) || data.cancelRequest is map) &&
+             (!('revision' in data) || data.revision is int) &&
+             (!('serviceId' in data) || (data.serviceId is string && data.serviceId.size() <= 100));
+    }
+
+    function isValidGift(data) {
+      let allowed = ['id', 'bookingId', 'salonId', 'salonName', 'serviceNames', 'senderUid', 'senderName', 'senderPhone', 'recipientUid', 'recipientName', 'recipientPhone', 'message', 'status', 'workflowStatus', 'totalPriceSAR', 'priceHalalas', 'iban', 'bankName', 'accountHolder', 'salonManagerUid', 'revision', 'createdAt', 'updatedAt', 'transferReportedAt', 'paymentConfirmedAt', 'paymentRejectedAt'];
+      let required = ['salonId', 'serviceNames', 'senderName', 'recipientName', 'recipientPhone', 'status'];
+      let validStatuses = ['pending_recipient', 'pending_salon', 'waiting_transfer', 'completed', 'cancelled', 'requested', 'awaiting_recipient', 'recipient_accepted', 'declined', 'reschedule_requested', 'awaiting_transfer', 'transfer_reported', 'paid'];
+      return data.keys().hasOnly(allowed) &&
+             data.keys().hasAll(required) &&
+             data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 &&
+             data.serviceNames is list && data.serviceNames.size() >= 1 && data.serviceNames.size() <= 20 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100 &&
+             data.recipientPhone is string && data.recipientPhone.size() >= 1 && data.recipientPhone.size() <= 25 &&
+             data.status in validStatuses &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 100)) &&
+             (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 100)) &&
+             (!('salonName' in data) || (data.salonName is string && data.salonName.size() <= 100)) &&
+             (!('senderUid' in data) || (data.senderUid is string && data.senderUid.size() <= 128)) &&
+             (!('senderPhone' in data) || (data.senderPhone is string && data.senderPhone.size() <= 25)) &&
+             (!('recipientUid' in data) || (data.recipientUid is string && data.recipientUid.size() <= 128)) &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 300)) &&
+             (!('workflowStatus' in data) || (data.workflowStatus is string && data.workflowStatus.size() <= 50)) &&
+             (!('totalPriceSAR' in data) || ((data.totalPriceSAR is int || data.totalPriceSAR is float) && data.totalPriceSAR >= 0 && data.totalPriceSAR <= 100000)) &&
+             (!('priceHalalas' in data) || (data.priceHalalas is int && data.priceHalalas >= 0)) &&
+             (!('iban' in data) || data.iban == null || (data.iban is string && data.iban.size() <= 40)) &&
+             (!('bankName' in data) || data.bankName == null || (data.bankName is string && data.bankName.size() <= 100)) &&
+             (!('accountHolder' in data) || data.accountHolder == null || (data.accountHolder is string && data.accountHolder.size() <= 100)) &&
+             (!('salonManagerUid' in data) || (data.salonManagerUid is string && data.salonManagerUid.size() <= 128)) &&
+             (!('revision' in data) || data.revision is int) &&
+             (!('createdAt' in data) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    function isValidSystemCounter(data) {
+      let allowed = ['salonId', 'serviceId', 'servingNumber', 'updatedAt', 'lastTicketNumber', 'waitingCount'];
+      let required = ['salonId', 'serviceId', 'servingNumber'];
+      return data.keys().hasOnly(allowed) &&
+             data.keys().hasAll(required) &&
+             data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 &&
+             data.serviceId is string && data.serviceId.size() >= 1 && data.serviceId.size() <= 64 &&
+             data.servingNumber is int && data.servingNumber >= 0 && data.servingNumber <= 999999 &&
+             (!('lastTicketNumber' in data) || (data.lastTicketNumber is int && data.lastTicketNumber >= 0 && data.lastTicketNumber <= 999999)) &&
+             (!('waitingCount' in data) || (data.waitingCount is int && data.waitingCount >= 0 && data.waitingCount <= 999999)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    // ===============================================================
+    // Rules Definition
+    // ===============================================================
+
+    // 1. Salons Catalog
+    match /salons/{salonId} {
+      // Public discovery: customers and visitors can discover active/open salons.
+      // Salon owner / admin can read regardless of open status.
+      allow read: if (resource.data.isOpen == true) || isSalonOwner(salonId);
+
+      // Writes restricted strictly to authenticated salon owner or platform admin.
+      allow create: if isSalonOwner(salonId) && isValidSalon(request.resource.data) && request.resource.data.id == salonId;
+      allow update: if isSalonOwner(salonId) && isValidSalon(request.resource.data) && areImmutableFieldsUnchanged(['id']);
+      allow delete: if isAdmin();
+
+      // Legacy & Server-only nested paths
+      match /giftBankAccounts/{accountId} {
+        allow read, write: if false;
+      }
+      match /bookings/{bookingId} {
+        allow read, write: if false;
+      }
+      match /serviceQueues/{serviceId} {
+        allow read, write: if false;
+      }
+      match /bookingOperations/{operationId} {
+        allow read, write: if false;
+      }
+      match /notificationOutbox/{eventId} {
+        allow read, write: if false;
+      }
+      match /gifts/{subGiftId} {
+        allow read, write: if false;
+      }
+    }
+
+    // 2. Authoritative Bookings
+    match /bookings/{bookingId} {
+      // Read: Customer owner (matching UID or verified phone) OR salon staff for this salon.
+      allow read: if isCustomerBookingOwner() || isSalonStaff(resource.data.salonId);
+
+      // Create: Authenticated customer booking own ticket with valid non-negative schema.
+      allow create: if isAuthenticated() &&
+                       request.resource.data.customerUid == request.auth.uid &&
+                       isValidBooking(request.resource.data) &&
+                       request.resource.data.state in ['pending', 'confirmed'];
+
+      // Update:
+      // Case A - V164 Customer Direct Cancellation (No salon approval needed)
+      // Case B - Salon Staff State Advancement (pending -> confirmed/rejected, confirmed -> skipped/completed, etc.)
+      allow update: if isValidBooking(request.resource.data) && (
+        (
+          // Customer direct cancellation
+          isCustomerBookingOwner() &&
+          resource.data.state in ['pending', 'confirmed', 'skipped'] &&
+          request.resource.data.state == 'cancelled' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'cancelledAt', 'updatedAt', 'cancellation', 'cancelRequest']) &&
+          areImmutableFieldsUnchanged(['customerUid', 'salonId', 'totalPriceSAR', 'createdAt', 'kind', 'number'])
+        ) ||
+        (
+          // Salon receptionist state update
+          isSalonStaff(resource.data.salonId) &&
+          request.resource.data.state in ['confirmed', 'skipped', 'completed', 'rejected'] &&
+          (
+            (resource.data.state == 'pending' && request.resource.data.state in ['confirmed', 'rejected']) ||
+            (resource.data.state == 'confirmed' && request.resource.data.state in ['skipped', 'completed']) ||
+            (resource.data.state == 'skipped' && request.resource.data.state in ['confirmed', 'completed'])
+          ) &&
+          areImmutableFieldsUnchanged(['customerUid', 'salonId', 'totalPriceSAR', 'createdAt', 'kind'])
+        )
+      );
+
+      // Direct deletion is strictly forbidden to preserve queue auditing and transaction logs.
+      allow delete: if false;
+    }
+
+    // 3. Gifts Management («فاجئ من تحب 🎁»)
+    match /gifts/{giftId} {
+      // Read: Sender or authorized salon staff.
+      // Recipients view gifts via /giftRecipientViews projection to preserve financial confidentiality.
+      allow read: if isAuthenticated() && (
+        (resource != null && 'senderUid' in resource.data && resource.data.senderUid == request.auth.uid) ||
+        (resource != null && 'senderPhone' in resource.data && request.auth.token.get('phone_number', '') == resource.data.senderPhone) ||
+        isSalonStaff(resource.data.salonId)
+      );
+
+      // Create: Authenticated sender creates a gift.
+      allow create: if isAuthenticated() &&
+                       isValidGift(request.resource.data) &&
+                       (!('senderUid' in request.resource.data) || request.resource.data.senderUid == request.auth.uid);
+
+      // Update:
+      // Case A: Salon staff can confirm bank transfer or progress status.
+      // Case B: Recipient can accept or change status without altering financial fields (priceSAR, iban, bank accounts).
+      allow update: if isValidGift(request.resource.data) && (
+        (
+          // Salon staff workflow update
+          isSalonStaff(resource.data.salonId) &&
+          areImmutableFieldsUnchanged(['salonId', 'senderUid', 'recipientUid', 'createdAt'])
+        ) ||
+        (
+          // Recipient acceptance / response (Financial fields strictly immutable!)
+          isAuthenticated() && (
+            (resource != null && 'recipientUid' in resource.data && resource.data.recipientUid == request.auth.uid) ||
+            (resource != null && 'recipientPhone' in resource.data && request.auth.token.get('phone_number', '') == resource.data.recipientPhone)
+          ) &&
+          areImmutableFieldsUnchanged(['salonId', 'senderUid', 'recipientUid', 'totalPriceSAR', 'priceHalalas', 'iban', 'bankName', 'accountHolder', 'createdAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+
+      // Deletion forbidden
+      allow delete: if false;
+    }
+
+    // 4. Secure Gift Recipient Views (Sanitized projection without financial details)
+    match /giftRecipientViews/{uid}/items/{bookingId} {
+      allow read: if isAuthenticated() && request.auth.uid == uid;
+      allow write: if false; // Server-only callable writes
+    }
+
+    // 5. System Counters & Live Serving Queue
+    match /system_counters/{counterId} {
+      // Read: Public/authenticated access for live queue display screen.
+      allow read: if true;
+
+      // Create: Salon staff or owner initializes counter with valid schema.
+      allow create: if isSalonStaff(request.resource.data.salonId) &&
+                       isValidSystemCounter(request.resource.data);
+
+      // Update:
+      // Case A - Salon receptionist updates/advances serving number
+      // Case B - Atomic counter increment on queue ticket creation
+      allow update: if isValidSystemCounter(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['salonId', 'serviceId']) && (
+        isSalonStaff(resource.data.salonId) ||
+        (
+          isAuthenticated() &&
+          (request.resource.data.servingNumber == resource.data.servingNumber ||
+           request.resource.data.servingNumber == resource.data.servingNumber + 1)
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 6. Security Lockdown for Bank Accounts and Private Data
+    match /giftBankAccounts/{accountId} {
+      allow read, write: if false;
+    }
+
+    match /privateDeviceTokens/{uid} {
+      allow read, write: if false;
+    }
+
+    // 7. Strict Deny-by-default Fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

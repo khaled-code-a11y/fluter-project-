@@ -1,0 +1,16 @@
+{
+  "name": "sayh-gift-functions",
+  "private": true,
+  "version": "0.71.0",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.cjs",
+  "scripts": {
+    "test": "node --test ../gift-callable-v70.test.cjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}

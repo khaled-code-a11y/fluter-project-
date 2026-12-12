@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const nav=fs.readFileSync('flutter/lib/recipient_gift_navigation_v92.dart','utf8');
+const screens=fs.readFileSync('flutter/lib/gift_screens.dart','utf8');
+const api=fs.readFileSync('flutter/lib/gift_api_v67.dart','utf8');
+test('V92 opens only after authoritative recipientView call',()=>{assert.ok(nav.indexOf('await widget.api.recipientView(bookingId)')<nav.indexOf('RecipientGiftView.fromServer(fresh)'));});
+test('V92 rejects mismatched booking IDs',()=>assert.match(nav,/fresh\['bookingId'\] != bookingId/));
+test('V92 handles revocation or network failure without displaying cached gift',()=>{assert.match(nav,/catch \(_\)/);assert.match(nav,/تعذر فتح الهدية/);});
+test('V92 maps actions to authenticated API and prevents duplicate opens',()=>{assert.match(nav,/_opening\.add\(bookingId\)/);assert.match(nav,/widget\.api\.recipientAction\(id, name\)/);});
+test('V92 recipient DTO permits revision but no financial fields',()=>{assert.match(screens,/'appointmentAt','revision'/);assert.ok(!/iban|bankName|accountHolder|price|amount/.test(nav));});
+test('V92 inbox data is never passed as details object',()=>{assert.match(nav,/RecipientGiftInboxV91/);assert.match(nav,/gift: gift/);assert.match(api,/Future<Map<String, dynamic>> recipientView/);});

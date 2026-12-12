@@ -1,0 +1,16 @@
+const {test}=require('node:test'); const assert=require('node:assert/strict');
+const {createRequest,transition,aheadCount}=require('./booking-domain.cjs');
+const salon={role:'salon',verified:true}; const customer={role:'customer',verified:true};
+const request=(id='b1',serviceId='hair')=>createRequest({id,salonId:'s1',serviceId,kind:'direct',requestedAt:1000});
+test('pending request does not receive a queue number',()=>{let b=request();assert.equal(b.state,'pending');assert.equal(b.number,null)});
+test('salon must approve and allocate number',()=>{let b=transition(request(),'approve',salon,{nextNumber:8});assert.equal(b.state,'confirmed');assert.equal(b.number,8);assert.equal(b.revision,1)});
+test('customer cannot approve',()=>assert.throws(()=>transition(request(),'approve',customer,{nextNumber:1}),/unauthorized/));
+test('number cannot be guessed or missing',()=>assert.throws(()=>transition(request(),'approve',salon),/transactionally/));
+test('duplicate approval is rejected',()=>{let b=transition(request(),'approve',salon,{nextNumber:1});assert.throws(()=>transition(b,'approve',salon,{nextNumber:2}),/invalid transition/)});
+test('skip keeps booking alive and allows restoration',()=>{let b=transition(request(),'approve',salon,{nextNumber:2});let s=transition(b,'skip',salon);assert.equal(s.number,2);assert.equal(transition(s,'restore',salon).state,'confirmed')});
+test('complete is restricted to salon and cannot repeat',()=>{let b=transition(request(),'approve',salon,{nextNumber:2});assert.throws(()=>transition(b,'complete',customer),/unauthorized/);let c=transition(b,'complete',salon);assert.throws(()=>transition(c,'complete',salon),/invalid transition/)});
+test('reject pending only',()=>{let b=transition(request(),'reject',salon);assert.equal(b.state,'rejected');assert.throws(()=>transition(b,'approve',salon,{nextNumber:1}))});
+test('customer cancellation is immediate without salon approval',()=>{const b=transition(request(),'cancel',customer);assert.equal(b.state,'cancelled');assert.equal(b.revision,1);assert.throws(()=>transition(request(),'cancel',salon),/unauthorized/);});
+test('advance requires date within 14 days',()=>{assert.throws(()=>createRequest({id:'a',salonId:'s',serviceId:'x',kind:'advance',requestedAt:0,appointmentAt:15*86400000}),/14 days/);assert.equal(createRequest({id:'a',salonId:'s',serviceId:'x',kind:'advance',requestedAt:0,appointmentAt:14*86400000}).state,'pending')});
+test('counts only confirmed same salon and service ahead',()=>{let me=transition(request('me'),'approve',salon,{nextNumber:5});let a=transition(request('a'),'approve',salon,{nextNumber:3});let other=transition(request('o','nails'),'approve',salon,{nextNumber:2});let skipped=transition(transition(request('z'),'approve',salon,{nextNumber:1}),'skip',salon);assert.equal(aheadCount(me,[me,a,other,skipped]),1)});
+test('invalid ids rejected',()=>assert.throws(()=>createRequest({id:'../x',salonId:'s',serviceId:'x',kind:'direct',requestedAt:1}),/invalid id/));

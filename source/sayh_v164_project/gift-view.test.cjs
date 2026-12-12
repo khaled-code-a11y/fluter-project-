@@ -1,0 +1,18 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {makeGiftRecipientView,recipientViewPath}=require('./gift-view.cjs');
+const booking={id:'b1',salonId:'s1',salonName:'Salon',serviceNames:['Hair','Spa'],appointmentAt:'2026-11-20T17:00:00+03:00',price:900,phone:'0500000000',iban:'SA123'};
+const gift={bookingId:'b1',salonId:'s1',recipientUid:'u1',senderName:'Sender',status:'pending',bank:{iban:'SA123'},payerPhone:'055'};
+const view=()=>makeGiftRecipientView({booking,gift,recipientUid:'u1'});
+test('recipient sees sender and appointment',()=>{assert.equal(view().senderName,'Sender');assert.equal(view().appointmentAt,booking.appointmentAt)});
+test('projection excludes sensitive fields recursively',()=>{const raw=JSON.stringify(view());for(const secret of ['SA123','0500000000','055','900','bank','price','payerPhone'])assert.equal(raw.includes(secret),false,secret)});
+test('unknown booking fields do not leak',()=>{const v=makeGiftRecipientView({booking:{...booking,secret:{foo:'SECRET'}},gift,recipientUid:'u1'});assert.equal(JSON.stringify(v).includes('SECRET'),false)});
+test('unknown gift fields do not leak',()=>{const v=makeGiftRecipientView({booking,gift:{...gift,secret:'SECRET'},recipientUid:'u1'});assert.equal(JSON.stringify(v).includes('SECRET'),false)});
+test('reject other recipient',()=>assert.throws(()=>makeGiftRecipientView({booking,gift,recipientUid:'u2'})));
+test('reject booking mismatch',()=>assert.throws(()=>makeGiftRecipientView({booking,gift:{...gift,bookingId:'b2'},recipientUid:'u1'})));
+test('reject salon mismatch',()=>assert.throws(()=>makeGiftRecipientView({booking,gift:{...gift,salonId:'s2'},recipientUid:'u1'})));
+test('reject unsupported status',()=>assert.throws(()=>makeGiftRecipientView({booking,gift:{...gift,status:'paid'},recipientUid:'u1'})));
+test('reject malformed service names',()=>assert.throws(()=>makeGiftRecipientView({booking:{...booking,serviceNames:[{},'Spa']},gift,recipientUid:'u1'})));
+test('reject unsafe path identifiers',()=>assert.throws(()=>recipientViewPath('../u2','b1')));
+test('valid recipient view path',()=>assert.equal(recipientViewPath('u1','b1'),'giftRecipientViews/u1/items/b1'));
+test('output uses fixed field allowlist',()=>assert.deepEqual(Object.keys(view()).sort(),['appointmentAt','bookingId','salonId','salonName','senderName','serviceNames','status'].sort()));

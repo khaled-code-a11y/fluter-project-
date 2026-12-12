@@ -1,0 +1,278 @@
+{
+  "activeBooking": {
+    "id": "#SAYH4588",
+    "code": "#SAYH4588",
+    "salonId": "taj_al_aroos",
+    "salonName": "تاج العروس",
+    "turnNumber": 1,
+    "currentServingNumber": null,
+    "waitingAhead": null,
+    "status": "pending",
+    "statusLabel": "بانتظار القبول",
+    "kind": "live_turn",
+    "services": [
+      {
+        "name": "قص الشعر",
+        "price": 150,
+        "emoji": "✨",
+        "state": "pending"
+      },
+      {
+        "name": "منكير",
+        "price": 80,
+        "emoji": "✨",
+        "state": "pending"
+      },
+      {
+        "name": "سبا",
+        "price": 300,
+        "emoji": "✨",
+        "state": "pending"
+      }
+    ],
+    "employeeName": "نادية",
+    "totalPrice": 550,
+    "totalAmount": 550,
+    "requiredDeposit": 50,
+    "depositType": "fixed",
+    "depositPercentage": 0,
+    "amountPaid": 0,
+    "remainingAmount": 550,
+    "paymentStatus": "unpaid",
+    "paymentMethod": "bank_transfer",
+    "paymentTransactions": [],
+    "paymentPolicySnapshot": {
+      "type": "fixed",
+      "amount": 50,
+      "percentage": 0,
+      "requiredDeposit": 50,
+      "appliedAt": "2026-12-11T22:41:12.827Z"
+    },
+    "currentServing": null,
+    "bookingStatus": "pending",
+    "queueStatus": "waiting",
+    "queuePosition": null,
+    "queueId": "q_taj_al_aroos_#SAYH4588"
+  },
+  "myBookingsList": [
+    {
+      "id": "#SAYH4588",
+      "code": "#SAYH4588",
+      "queueId": "q_taj_al_aroos_#SAYH4588",
+      "queueSessionId": "qs_taj_al_aroos_1797028677086_119",
+      "kind": "turn",
+      "source": "customer_app",
+      "sourceLabel": "تطبيق العميلة",
+      "title": "حجز دور",
+      "salonId": "taj_al_aroos",
+      "salonName": "تاج العروس",
+      "customerId": null,
+      "customerName": "سارة العتيبي",
+      "customerPhone": "0551122334",
+      "serviceName": "قص الشعر + منكير + سبا",
+      "services": [
+        {
+          "id": "srv_1",
+          "name": "قص الشعر",
+          "description": "",
+          "price": 150,
+          "duration": 40,
+          "image": "assets/extracted/service_haircut.jpg",
+          "emoji": "✨"
+        },
+        {
+          "id": "srv_3",
+          "name": "منكير",
+          "description": "",
+          "price": 80,
+          "duration": 30,
+          "image": "assets/extracted/service_manicure.jpg",
+          "emoji": "✨"
+        },
+        {
+          "id": "srv_5",
+          "name": "سبا",
+          "description": "",
+          "price": 300,
+          "duration": 60,
+          "image": "assets/extracted/service_spa.jpg",
+          "emoji": "✨"
+        }
+      ],
+      "offerId": null,
+      "offerTitle": null,
+      "offerOldPrice": null,
+      "totalDuration": 130,
+      "turnNumber": 1,
+      "currentServing": null,
+      "currentServingNumber": null,
+      "waitingAhead": null,
+      "bookingStatus": "pending",
+      "queueStatus": "waiting",
+      "appointment": "دور مباشر",
+      "date": "",
+      "isoDate": "2026-12-12",
+      "appointmentIsoDate": "2026-12-12",
+      "appointmentDateLabel": "",
+      "appointmentTime": "دور مباشر",
+      "time": "دور مباشر",
+      "status": "pending",
+      "statusLabel": "بانتظار القبول",
+      "notes": "",
+      "image": "assets/extracted/service_haircut.jpg",
+      "employeeName": "نادية",
+      "totalPrice": 550,
+      "totalAmount": 550,
+      "discountAmount": 0,
+      "requiredDeposit": 50,
+      "depositType": "fixed",
+      "depositPercentage": 0,
+      "amountPaid": 0,
+      "remainingAmount": 550,
+      "paymentStatus": "unpaid",
+      "paymentMethod": "bank_transfer",
+      "paymentTransactions": [],
+      "paymentPolicySnapshot": {
+        "type": "fixed",
+        "amount": 50,
+        "percentage": 0,
+        "requiredDeposit": 50,
+        "appliedAt": "2026-12-11T22:41:12.827Z"
+      },
+      "startMinute": null,
+      "endMinute": null,
+      "durationMinutes": 130,
+      "timezone": "Africa/Cairo",
+      "createdAt": "2026-12-11T22:41:12.830Z",
+      "queuePosition": null
+    }
+  ],
+  "pastBookingsList": [],
+  "receptionBookings": [
+    {
+      "id": "#SAYH4588",
+      "code": "#SAYH4588",
+      "turnNumber": 1,
+      "salonId": "taj_al_aroos",
+      "salonName": "تاج العروس",
+      "linkedBookingId": "#SAYH4588",
+      "kind": "booking",
+      "service": "قص الشعر + منكير + سبا",
+      "servicesList": [
+        {
+          "name": "قص الشعر",
+          "price": 150
+        },
+        {
+          "name": "منكير",
+          "price": 80
+        },
+        {
+          "name": "سبا",
+          "price": 300
+        }
+      ],
+      "date": "",
+      "isoDate": "2026-12-12",
+      "appointmentIsoDate": "2026-12-12",
+      "appointmentDateLabel": "",
+      "appointmentTime": "دور مباشر",
+      "time": "دور مباشر",
+      "bookingType": "live_turn",
+      "source": "customer_app",
+      "sourceLabel": "تطبيق العميلة",
+      "status": "pending",
+      "statusLabel": "بانتظار القبول",
+      "isGift": false,
+      "queueSessionId": "qs_taj_al_aroos_1797028677086_119",
+      "customerId": null,
+      "customerName": "سارة العتيبي",
+      "customerPhone": "0551122334",
+      "totalPrice": 550,
+      "totalAmount": 550,
+      "discountAmount": 0,
+      "requiredDeposit": 50,
+      "depositType": "fixed",
+      "depositPercentage": 0,
+      "amountPaid": 0,
+      "remainingAmount": 550,
+      "paymentStatus": "unpaid",
+      "paymentMethod": "bank_transfer",
+      "paymentTransactions": [],
+      "paymentPolicySnapshot": {
+        "type": "fixed",
+        "amount": 50,
+        "percentage": 0,
+        "requiredDeposit": 50,
+        "appliedAt": "2026-12-11T22:41:12.827Z"
+      },
+      "startMinute": null,
+      "endMinute": null,
+      "durationMinutes": 130,
+      "timezone": "Africa/Cairo",
+      "offerId": null,
+      "offerTitle": null,
+      "offerOldPrice": null,
+      "offerDiscountPercent": 0,
+      "offerServices": [],
+      "employeeName": "نادية",
+      "notes": "الموظفة: نادية",
+      "createdAt": "2026-12-11T22:41:12.830Z",
+      "originalTurnNumber": 1,
+      "queueId": "q_taj_al_aroos_#SAYH4588",
+      "bookingStatus": "pending",
+      "queueStatus": "waiting",
+      "currentServing": null,
+      "currentServingNumber": null,
+      "queuePosition": null,
+      "waitingAhead": null
+    }
+  ],
+  "giftsList": [],
+  "salonQueueCounters": {
+    "taj_al_aroos": 1
+  },
+  "queueSessions": [
+    {
+      "id": "qs_jamilati_1797028677111_347",
+      "salonId": "jamilati",
+      "startNumber": 1,
+      "lastIssuedNumber": 0,
+      "startedAt": "2026-12-11T22:37:57.111Z",
+      "closedAt": null,
+      "status": "active"
+    },
+    {
+      "id": "qs_mirat_sharq_1797028677111_35",
+      "salonId": "mirat_sharq",
+      "startNumber": 1,
+      "lastIssuedNumber": 0,
+      "startedAt": "2026-12-11T22:37:57.111Z",
+      "closedAt": null,
+      "status": "active"
+    },
+    {
+      "id": "qs_qasr_zumurrud_1797028677111_57",
+      "salonId": "qasr_zumurrud",
+      "startNumber": 1,
+      "lastIssuedNumber": 0,
+      "startedAt": "2026-12-11T22:37:57.111Z",
+      "closedAt": null,
+      "status": "active"
+    },
+    {
+      "id": "qs_taj_al_aroos_1797028677086_119",
+      "salonId": "taj_al_aroos",
+      "startNumber": 1,
+      "lastIssuedNumber": 1,
+      "startedAt": "2026-12-11T22:37:57.086Z",
+      "closedAt": null,
+      "status": "active",
+      "lastIssuedByDate": {
+        "2026-12-12": 1
+      }
+    }
+  ],
+  "queueResetLogs": [],
+  "nextBookingCodeNumber": 4588
+}

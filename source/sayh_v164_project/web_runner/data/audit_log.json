@@ -1,0 +1,52 @@
+[
+  {
+    "id": "audit_1797029442691_728",
+    "timestamp": "2026-12-11T22:50:42.691Z",
+    "actor": "app_owner",
+    "action": "update_bank_settings",
+    "targetType": "platform",
+    "targetId": "bank",
+    "before": {
+      "bankName": "مصرف الراجحي",
+      "accountHolder": "شركة سيح للخدمات",
+      "iban": "SA4480000201608010000001",
+      "accountNumber": "",
+      "instructions": "يرجى إرفاق صورة واضحة للإيصال",
+      "updatedAt": "2026-12-11T22:50:21.421Z"
+    },
+    "after": {
+      "bankName": "مصرف الراجحي",
+      "accountHolder": "شركة سيح للخدمات",
+      "iban": "SA4480000201608010000001",
+      "accountNumber": "",
+      "instructions": "يرجى إرفاق صورة واضحة للإيصال",
+      "updatedAt": "2026-12-11T22:50:42.691Z"
+    },
+    "note": "تحديث بيانات التحويل البنكي (مصرف الراجحي)"
+  },
+  {
+    "id": "audit_1797029421423_539",
+    "timestamp": "2026-12-11T22:50:21.423Z",
+    "actor": "app_owner",
+    "action": "update_bank_settings",
+    "targetType": "platform",
+    "targetId": "bank",
+    "before": {
+      "bankName": "مصرف الراجحي",
+      "accountHolder": "شركة سيح للخدمات",
+      "iban": "SA4480000201608010000001",
+      "accountNumber": "",
+      "instructions": "يرجى إرفاق صورة واضحة للإيصال",
+      "updatedAt": "2026-12-10T20:31:03.089Z"
+    },
+    "after": {
+      "bankName": "مصرف الراجحي",
+      "accountHolder": "شركة سيح للخدمات",
+      "iban": "SA4480000201608010000001",
+      "accountNumber": "",
+      "instructions": "يرجى إرفاق صورة واضحة للإيصال",
+      "updatedAt": "2026-12-11T22:50:21.421Z"
+    },
+    "note": "تحديث بيانات التحويل البنكي (مصرف الراجحي)"
+  }
+]

@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {createGiftCallables}=require('./functions/gift-callable-v69.cjs');
+const ui=fs.readFileSync(__dirname+'/flutter/lib/salon_manager_gift_entry_v107.dart','utf8');
+const server=fs.readFileSync(__dirname+'/functions/gift-callable-v69.cjs','utf8');
+const salon=(giftManagerUid,giftsEnabled=true)=>({exists:true,data:()=>({giftManagerUid,giftsEnabled,iban:'PRIVATE'})});
+const handler=(doc)=>createGiftCallables({db:{collection(n){assert.equal(n,'salons');return {doc(){return {get:async()=>doc}}}},runTransaction(){} }}).salonGiftManagerAccess;
+const req=(uid)=>({auth:{uid},app:{},data:{salonId:'salon_1'}});
+test('V108 live role change immediately denies old manager',async()=>{const h=handler(salon('new'));await assert.rejects(h(req('old')),{code:'permission-denied'});});
+test('V108 receptionist cannot use manager role probe',async()=>{await assert.rejects(handler(salon('manager'))(req('reception')),{code:'permission-denied'});});
+test('V108 disabled gifting denies role probe',async()=>{await assert.rejects(handler(salon('manager',false))(req('manager')),{code:'permission-denied'});});
+test('V108 authorized response exposes only boolean',async()=>{assert.deepEqual(await handler(salon('manager'))(req('manager')),{allowed:true});});
+test('V108 navigation rechecks same UID and salon after awaited role probe',()=>{assert.match(ui,/startingUid = widget\.auth\.currentUser\?\.uid/);assert.match(ui,/startingSalonId = widget\.salonId/);assert.match(ui,/await _check\(\)/);assert.match(ui,/widget\.auth\.currentUser\?\.uid != startingUid/);assert.match(ui,/widget\.salonId != startingSalonId/);assert.match(ui,/if \(_opening \|\| _loading \|\| !_allowed\) return/);});
+test('V108 lifecycle revalidates role on salon/auth/functions changes',()=>{assert.match(ui,/didUpdateWidget/);assert.match(ui,/oldWidget\.salonId != widget\.salonId/);assert.match(ui,/oldWidget\.auth != widget\.auth/);assert.match(ui,/oldWidget\.functions != widget\.functions/);assert.match(ui,/_subscription\.cancel\(\)/);assert.match(server,/salonSnap\.data\(\)\.giftManagerUid!==uid/);});

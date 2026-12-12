@@ -1,0 +1,971 @@
+✔ dry run counts without writes (2.750276ms)
+✔ write mode backfills and is idempotent (1.106021ms)
+✔ paginates without skipping (1.302112ms)
+✔ maxPages limits scans and reports truncation (0.758683ms)
+✔ terminal statuses get null due (1.353394ms)
+✔ sending status uses leaseUntil (0.455785ms)
+✔ pending nextAttemptAt is preferred (0.332983ms)
+✔ malformed timestamp skipped (0.191897ms)
+✔ tenant mismatch skipped (1.193351ms)
+✔ malformed path skipped (0.717654ms)
+✔ unchanged record skipped (0.310452ms)
+✔ invalid configuration rejected (0.361386ms)
+✔ transaction recomputes fresh document, not stale scan (0.41364ms)
+✔ proposal does not modify confirmed values until customer accepts (2.105912ms)
+✔ rejection preserves original values (0.326388ms)
+✔ unauthorized user cannot propose or accept (0.319545ms)
+✔ stale revision and duplicate pending proposal rejected (0.531068ms)
+✔ invalid price and schedule rejected (0.302143ms)
+✔ no app check or authentication rejected (0.166228ms)
+✔ rejects missing authenticated context (2.760411ms)
+✔ rejects forged uid and extra fields (0.359151ms)
+✔ uses verified caller identity, not request data (0.994646ms)
+✔ approves and allocates once (0.662604ms)
+✔ App Check can be required (0.24655ms)
+✔ invalid payload rejected before database (0.678586ms)
+✖ approval releases only selected advance booking interval atomically (5.015791ms)
+✔ missing ledger blocks cancellation and preserves booking (0.791723ms)
+✔ rejection retains reserved interval (0.682523ms)
+✖ pending advance booking cancels without a ledger reservation (0.875136ms)
+✔ binds authenticated uid and does not accept client identity (3.099976ms)
+✔ rejects injected customerUid (0.318267ms)
+✔ requires authentication and app check (0.271768ms)
+✔ rejects inactive or missing service (0.845967ms)
+✔ validates appointment within 14 days (0.53631ms)
+✔ rejects extra fields and direct appointment (0.232334ms)
+✔ pending request does not receive a queue number (1.949168ms)
+✔ salon must approve and allocate number (0.4233ms)
+✔ customer cannot approve (0.901266ms)
+✔ number cannot be guessed or missing (0.371917ms)
+✔ duplicate approval is rejected (0.445198ms)
+✔ skip keeps booking alive and allows restoration (0.498819ms)
+✔ complete is restricted to salon and cannot repeat (0.375549ms)
+✔ reject pending only (0.327655ms)
+✔ cancellation requires salon approval workflow (0.370399ms)
+✔ advance requires date within 14 days (0.513773ms)
+✔ counts only confirmed same salon and service ahead (0.452837ms)
+✔ invalid ids rejected (0.275711ms)
+﹣ V137: real Firestore transaction, authorization, replay and tenant isolation (1.257841ms) # Firestore emulator not running
+✔ approves and atomically increments service counter (2.598013ms)
+✔ rejects inactive staff without writing (0.935347ms)
+✔ rejects unprivileged staff (0.507442ms)
+✔ rejects stale revision (0.36833ms)
+✔ rejects invalid path identifiers (0.376487ms)
+✔ rejects duplicate approval (0.564366ms)
+✔ advance approval does not allocate queue number (0.393353ms)
+✔ reject action does not allocate number (0.377714ms)
+✔ invalid counter fails closed (0.509696ms)
+✖ production booking endpoint and dependencies are packaged (2.867651ms)
+✔ customer requests, salon approves only selected service (4.767921ms)
+✔ non-owner cannot request cancellation (0.632364ms)
+✔ non-staff cannot approve (0.485301ms)
+✔ stale revision cannot decide (0.353802ms)
+✔ salon can reject without cancelling service (0.950033ms)
+✔ requires app check and auth (2.825013ms)
+✔ remaining confirmed service keeps group confirmed and price decreases (2.724093ms)
+✔ all cancelled becomes cancelled with zero total (0.219781ms)
+✔ pending sibling retains pending group (0.25397ms)
+✔ unknown sibling price yields null, not guessed total (0.243552ms)
+✔ invalid states rejected (0.134896ms)
+✔ transaction updates group total without touching sibling (1.405122ms)
+✔ free interval inside shift (2.027051ms)
+✔ reject overlap (0.473838ms)
+✔ adjacent reservations allowed (0.347738ms)
+✔ reject outside shift (0.286981ms)
+✔ reject missing shift (0.390949ms)
+✔ reject malformed reservation (0.447926ms)
+✔ ignore own reservation (0.477314ms)
+✔ ignore cancelled reservation (0.538124ms)
+✔ reject invalid duration (0.470503ms)
+✔ ledger path scoped to salon employee day (2.74418ms)
+✔ reserves within working hours (2.489922ms)
+✔ rejects overlapping reservation (0.54378ms)
+✔ rejects outside working hours (0.486124ms)
+✔ rejects duplicate reservation (0.567178ms)
+✔ rejects cross-day reservation (0.263424ms)
+✔ releases only owned reservation (0.57911ms)
+✔ does not release another booking (0.287744ms)
+✔ atomic group and independent pending bookings (2.961657ms)
+✔ rejects spoofed identity and duplicate service (0.296464ms)
+✔ inactive service aborts all writes (0.400379ms)
+✔ advance appointment within 14 days (0.228742ms)
+✔ authentication and app check required (0.22993ms)
+﹣ V138 Firestore client security rules: anonymous and authenticated access denied (0.739431ms) # Requires FIRESTORE_EMULATOR_HOST and @firebase/rules-unit-testing
+✔ V138: booking documents explicitly deny client reads and writes (2.751343ms)
+✔ V138: default deny remains last fallback (0.503957ms)
+✔ accepted price updates booking and group total atomically (3.129257ms)
+✔ reject preserves group total (0.601648ms)
+✔ missing trusted group total fails closed (0.622861ms)
+✖ schedule change cannot bypass unavailable slot verification (2.175414ms)
+✖ verified advance slot moves atomically after customer accepts (5.637368ms)
+✖ occupied slot refuses change (1.565722ms)
+✔ rejected proposal does not reserve slot (1.033849ms)
+✔ stale revision cannot reserve (0.854506ms)
+✖ missing old reservation refuses change (1.463601ms)
+✔ reject anonymous and missing app check (1.504386ms)
+✔ customer owner only and no private fields (0.711037ms)
+✔ staff list minimal and bounded (0.505326ms)
+✔ strict request shape (0.373157ms)
+✔ two simultaneous workers: one claim only (5.851147ms)
+✔ two simultaneous dispatchers: exactly one send while lease active (4.888679ms)
+✔ retry after transient failure then success (2.024761ms)
+✔ permanent invalid device token is not retried (1.546032ms)
+✔ old worker result cannot overwrite newer claim (2.033824ms)
+✔ reject outbox event whose identity differs from path (1.399747ms)
+✔ invalid event path is rejected (0.817688ms)
+✔ notification payload contains no private bank/contact fields (0.900226ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-firestore-manager-v112.test.cjs:10
+  throw Error('V112 requires local demo Auth and Firestore emulators with no production credentials');
+  ^
+
+Error: V112 requires local demo Auth and Firestore emulators with no production credentials
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-firestore-manager-v112.test.cjs:10:9)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-firestore-manager-v112.test.cjs (115.050681ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-functions-auth-v84.test.cjs:9
+if(!loopback(FUNCTIONS)||!loopback(AUTH)||!PROJECT?.startsWith('demo-'))throw Error('Refusing non-local Functions/Auth emulator or non-demo project');
+                                                                        ^
+
+Error: Refusing non-local Functions/Auth emulator or non-demo project
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-functions-auth-v84.test.cjs:9:79)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-functions-auth-v84.test.cjs (143.810831ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-gift-conflicts-v82.test.cjs:6
+if(!host||!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host))throw Error('Loopback Firestore emulator required');
+                                                               ^
+
+Error: Loopback Firestore emulator required
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-gift-conflicts-v82.test.cjs:6:70)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-gift-conflicts-v82.test.cjs (125.844009ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-gift-query-v89.test.cjs:6
+if(!host||!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host))throw Error('Loopback emulator required');
+                                                               ^
+
+Error: Loopback emulator required
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-gift-query-v89.test.cjs:6:70)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-gift-query-v89.test.cjs (113.042013ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-gift-views.test.cjs:6
+if(!host||!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host))throw Error('Local FIRESTORE_EMULATOR_HOST required');
+                                                               ^
+
+Error: Local FIRESTORE_EMULATOR_HOST required
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-gift-views.test.cjs:6:70)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-gift-views.test.cjs (120.740703ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-manager-gift-v109.test.cjs:8
+if(!project?.startsWith('demo-')||!local(functionsHost)||!local(authHost))throw Error('Local demo Firebase emulators required');
+                                                                          ^
+
+Error: Local demo Firebase emulators required
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-manager-gift-v109.test.cjs:8:81)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-manager-gift-v109.test.cjs (150.523466ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-recipient-reassignment-v80.test.cjs:6
+if(!host||!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host))throw Error('Loopback FIRESTORE_EMULATOR_HOST required');
+                                                               ^
+
+Error: Loopback FIRESTORE_EMULATOR_HOST required
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-recipient-reassignment-v80.test.cjs:6:70)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-recipient-reassignment-v80.test.cjs (103.876052ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-recipient-revocation-v88.test.cjs:6
+if(!host||!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host))throw Error('Loopback emulator required');
+                                                               ^
+
+Error: Loopback emulator required
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-recipient-revocation-v88.test.cjs:6:70)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-recipient-revocation-v88.test.cjs (142.099957ms)
+/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-security.test.cjs:6
+if(!BASE)throw Error('Set FIRESTORE_EMULATOR_HOST=127.0.0.1:8088 and start Firebase Emulator first');
+         ^
+
+Error: Set FIRESTORE_EMULATOR_HOST=127.0.0.1:8088 and start Firebase Emulator first
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/emulator-security.test.cjs:6:16)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+✖ emulator-security.test.cjs (118.337617ms)
+✔ runner pins demo project and only Firestore emulator (1.40481ms)
+✔ runner includes existing security and gift view tests (0.231866ms)
+✔ emulator test refuses non-loopback hosts and non-demo project (0.166539ms)
+✔ emulator test uses atomic commit for reassignment (0.225682ms)
+✔ emulator test verifies old owner revocation and client write denial (0.181576ms)
+✔ claim sets epoch 1 (2.839682ms)
+✔ reclaim increases epoch even with same worker ID (0.315116ms)
+✔ old epoch cannot settle after reclaim (1.082669ms)
+✔ correct epoch can settle (0.352759ms)
+✔ expired epoch cannot settle (0.262801ms)
+✔ other worker cannot settle (0.323974ms)
+✔ reject malformed result (0.484123ms)
+✔ store claim and settle (1.525981ms)
+✔ store refuses mismatched identity (0.82574ms)
+✔ store refuses invalid path (0.759701ms)
+✔ dispatch sends sanitized notification (2.272898ms)
+✔ dispatch handles missing token (0.739995ms)
+✔ dispatch does not overwrite newer claim after slow send (1.552228ms)
+✔ complete approval and transfer flow (2.399255ms)
+✔ unauthorized role rejected (0.352139ms)
+✔ recipient cannot see bank details (0.393187ms)
+✔ bank hidden before all approvals (0.292008ms)
+✔ declined gift cannot be confirmed (0.505902ms)
+✔ reschedule requires new approval workflow (0.288779ms)
+✔ cannot report transfer twice (0.249891ms)
+✔ invalid bank data rejected (0.318202ms)
+✔ V86 authorized role journey reaches paid with scoped bank visibility (3.97358ms)
+✔ V86 missing auth and App Check reject without writes (1.791826ms)
+✔ V86 strict callable input rejects extra fields including sensitive fields (0.480317ms)
+✔ V86 successful recipient view returns allowlisted fields only (1.426815ms)
+✔ V86 revoked manager cannot continue previously authorized gift flow (0.626603ms)
+✔ owner updates bank in a transaction without returning sensitive data (6.047234ms)
+✔ revoked editor denied (1.073679ms)
+✔ other user denied (0.558542ms)
+✔ revision replay denied (0.418951ms)
+✔ invalid IBAN checksum denied (1.615758ms)
+✔ invalid salon ID denied (0.363962ms)
+✔ missing auth denied (0.319422ms)
+✔ malformed bank revision denied (0.301288ms)
+✔ authorized sender reads bank from gift-linked salon (3.594492ms)
+✔ rejects other users (1.136095ms)
+✔ rejects cross-salon booking (0.547615ms)
+✔ rejects disabled gifts (0.357967ms)
+✔ rejects stale bank revision (0.694386ms)
+✔ rejects incomplete approvals (0.380823ms)
+✔ rejects missing trusted identity (1.236568ms)
+✔ rejects untrusted sender authorization (0.621589ms)
+PASS V60 bank-access regression checks
+✔ gift-bank-security.test.cjs (143.804971ms)
+✔ complete gift lifecycle requires manager and recipient approvals before bank visibility (12.176196ms)
+✔ recipient projection never exposes price, phone or bank account (0.734277ms)
+✔ cross-role calls and missing App Check context reject without mutation (1.231259ms)
+✔ manager revocation and disabled gifts block approval without writes (0.634311ms)
+✔ recipient decline stops confirmation and bank disclosure (0.877705ms)
+✔ changing recipient invalidates old view and old user actions (3.088609ms)
+✔ requires verified auth, App Check and exact payload (5.188709ms)
+✔ recipient view never returns bank data and rejects poisoned projection (1.432609ms)
+✔ recipient action authorizes and transitions transactionally (1.257091ms)
+✔ bank data restricted to sender after approvals, exact DTO (2.079765ms)
+✔ transfer report is not payment confirmation (1.444816ms)
+✔ v2 callable uses App Check enforcement (0.921453ms)
+✔ four callable exports exist (0.194351ms)
+✔ no internal error leakage (0.113773ms)
+✔ functions source and emulator configured (0.150378ms)
+✔ firebase dependencies declared (0.209053ms)
+✔ deployable handler dependencies included (0.182869ms)
+✔ recipient view checks current gift recipient ownership (4.818177ms)
+✔ recipient view requires salon binding to match gift (0.626166ms)
+✔ recipient view contains no bank data (0.775346ms)
+✔ bank view reads gift and salon inside one transaction (1.625216ms)
+✔ bank view refuses a different sender (0.558052ms)
+✔ bank view refuses disabled gifts (0.596627ms)
+✔ bank view refuses before approvals (0.464345ms)
+✔ current revision is readable (2.543529ms)
+✔ older recipient view is rejected (1.835123ms)
+✔ future recipient view is rejected (0.566125ms)
+✔ missing revision is rejected when authoritative gift is versioned (0.326281ms)
+✔ legacy unversioned gift view remains readable for migration (0.476568ms)
+✔ recipient acceptance atomically updates gift and safe view revision (3.031229ms)
+✔ stale projection rejects action without partial writes (1.324785ms)
+✔ recipient mismatch blocks updates (0.467201ms)
+✔ missing view blocks updates (0.618934ms)
+✔ decline changes recipient status and revision (0.385961ms)
+✔ salon preapproval updates gift and projection together (4.501512ms)
+✔ salon booking confirmation updates gift and projection (0.653567ms)
+✔ salon payment confirmation records verified state (0.810291ms)
+✔ salon payment rejection resets transfer report (1.495818ms)
+✔ former manager denied without writes (3.126464ms)
+✔ stale recipient projection denied without writes (1.17512ms)
+✔ wrong state denied without writes (0.978853ms)
+✔ unauthorized uid denied without writes (0.672603ms)
+✔ reassignment atomically revokes old view and creates only safe new view (3.700731ms)
+✔ reschedule updates booking gift revision and view in one transaction (0.869793ms)
+✔ former manager blocked without writes (3.197665ms)
+✔ paid gift cannot be reassigned (0.631576ms)
+✔ invalid appointment blocked without writes (0.619091ms)
+✔ duplicate recipient view blocks reassignment (1.234934ms)
+✔ non recipient cannot read reassigned gift (1.471878ms)
+✔ valid recipient gets non-sensitive push (3.634569ms)
+✔ changed recipient blocks stale push (0.297642ms)
+✔ changed revision blocks stale push (0.322408ms)
+✔ disabled token blocks push (0.285981ms)
+✔ already sent event is ignored (0.72369ms)
+✔ bad event identifiers rejected (1.032821ms)
+✔ outbox created atomically in salon amend handler (0.902509ms)
+✔ V100 uses device secure storage, not shared preferences or plaintext files (1.290044ms)
+✔ V100 persists only operation binding, not gift financial data (0.31163ms)
+✔ V100 validates user and booking before recovery (0.337526ms)
+✔ V100 durable write precedes first callable (0.399226ms)
+✔ V100 recovery gates new action until secure storage completes (0.374375ms)
+✔ V100 retry keeps same token and deletes it only after confirmed response (0.222492ms)
+✔ V82 runner is emulator-only and includes conflict tests (1.294489ms)
+✔ V82 emulator test rejects real project and remote host (0.265326ms)
+✔ V82 emulator test uses actual conditional Firestore commits (0.305141ms)
+✔ V82 atomic commit writes gift and recipient view together (0.223259ms)
+✔ authorized salon preapproval is atomic and audited (7.458457ms)
+✔ unauthenticated actor rejected (0.824541ms)
+✔ wrong actor rejected (0.399685ms)
+✔ stale revision rejected (0.503043ms)
+✔ bank withheld before approvals (1.600442ms)
+✔ bank withheld from recipient even after approvals (0.998891ms)
+✔ sender receives restricted bank view after approvals (2.074322ms)
+✔ replayed action rejected after first commit (0.543998ms)
+✔ invalid document path rejected (0.840465ms)
+✔ V84 all six production callable endpoints enforce App Check (1.713738ms)
+✔ V84 emulator test requires loopback and demo project (0.33297ms)
+✔ V84 tests both anonymous and signed-in without App Check (0.330793ms)
+✔ V84 runner includes Auth, Functions and Firestore emulators (0.485946ms)
+✔ same request id replays original status without revision increment or duplicate writes (4.676597ms)
+✔ reusing request id for a different action is rejected (1.054938ms)
+✔ invalid request id rejected before transaction (0.289129ms)
+✔ new request id cannot repeat already completed workflow transition (0.66992ms)
+✔ other recipient cannot replay receipt (0.435628ms)
+✔ V91 inbox API calls authorized endpoint and validates allowlist (2.426872ms)
+✔ V91 transport supports inbox without requiring bookingId (0.212105ms)
+✔ V91 inbox has load more, refresh, retry and loading UI (0.575225ms)
+✔ V91 UI avoids financial fields (0.272413ms)
+✔ V91 UI handles empty filtered pages and deduplicates gifts (0.553023ms)
+✔ paged inbox returns only live owned views and advances past stale ones (4.292761ms)
+✔ inbox rejects unauthenticated (1.029699ms)
+✔ inbox requires App Check (0.571167ms)
+✔ inbox rejects oversized pages and invalid cursors (0.492664ms)
+✔ inbox does not leak sensitive fields (0.522234ms)
+✔ sender report does not mark gift paid (1.134594ms)
+✔ payment confirmation only after report and by manager (0.36296ms)
+✔ rejected transfer permits fresh report, not stale confirmation (0.17182ms)
+✔ different salon binding blocks payment (0.12878ms)
+✔ stale revision cannot change transfer status (0.139521ms)
+✔ recipient view never includes payment or bank details before or after confirmation (0.651624ms)
+✔ recipient mismatch cannot read gift view (0.229223ms)
+✔ booking mismatch cannot read gift view (0.687606ms)
+✔ payment state changes do not alter recipient-facing gift approval status (0.317782ms)
+✔ V103 recovery guidance requires an uncertain pending operation (1.602676ms)
+✔ V103 recovery guidance has no callable or token-clearing side effect (0.553508ms)
+✔ V103 shows user-friendly guidance for legacy records (0.317284ms)
+✔ V103 recovery guidance warns against sharing secrets (0.178153ms)
+✔ V103 legacy pending records remain fail closed (0.261995ms)
+✔ V93 observes and unregisters lifecycle (1.862484ms)
+✔ V93 conceals gift when inactive and revalidates on resume (0.343886ms)
+✔ V93 ignores stale async responses (0.206585ms)
+✔ V93 checks authorization before action (0.244798ms)
+✔ V93 navigation uses secure detail rather than cached DTO (0.309775ms)
+✔ V93 does not render bank details or price (0.445677ms)
+✔ V94 listens to only the authenticated recipient projection document (1.737781ms)
+✔ V94 never displays projection payload as trusted gift details (0.435886ms)
+✔ V94 revokes on deletion or listener errors (0.372196ms)
+✔ V94 cancels listener on background and dispose (0.297334ms)
+✔ V94 reacts to auth changes and ignores stale responses (0.276732ms)
+✔ V94 wires optional live guard and Firestore dependency (0.277283ms)
+✔ V95 provides a concrete Firebase-injected entry point (1.823074ms)
+✔ V95 refuses anonymous entry (0.289406ms)
+✔ V95 does not initialize another Firebase app or poll (0.215422ms)
+✔ V95 fails closed on cached Firestore projection (0.16137ms)
+✔ V95 reauthorizes first server snapshot (0.150204ms)
+✔ V95 discards responses when signed-in UID changes (0.118425ms)
+✔ V107 current manager with enabled gifts receives minimal allowed boolean (6.949623ms)
+✔ V107 receptionist and revoked manager cannot probe role (6.969175ms)
+✔ V107 disabled or missing salon denies access (0.446105ms)
+✔ V107 unauthenticated, missing App Check, malformed input fail closed (0.48865ms)
+✔ V107 Firestore still denies direct salon document reads and all other paths (1.156654ms)
+✔ V107 client uses callable, not direct Firestore, and callable is exported (0.32882ms)
+✔ authorization is bound to Firebase uid (2.057415ms)
+✔ account switches invalidate cached status (0.321395ms)
+✔ account switches discard in-flight role probes (0.433228ms)
+✔ old account role result cannot authorize new account (0.242281ms)
+✔ auth listener rechecks role after valid identity event (0.439724ms)
+✔ V129 tracks auth listener generation (0.981763ms)
+✔ V129 auth-state listener rejects obsolete sources (0.225964ms)
+✔ V129 token listener rejects obsolete sources (0.167791ms)
+✔ V129 parent update invalidates before cancel (0.506904ms)
+✔ V129 disposal invalidates callbacks (0.289809ms)
+✔ revoked manager cannot act even when stored on gift (3.190787ms)
+✔ manager check must be configured (0.563179ms)
+✔ authorized manager can act (1.35152ms)
+✔ inspection has a synchronous pending lock before preflight await (1.832111ms)
+✔ pending lock is always cleared by outer finally (0.273947ms)
+✔ button is disabled while preflight is pending (0.215622ms)
+✔ existing generation guards still reject stale responses (0.18325ms)
+✔ post-response authorization remains fresh (0.174469ms)
+✔ V111 missing gift returns not-found with no mutation (2.053293ms)
+✔ V111 missing salon denies diagnostic (0.286733ms)
+✔ V111 mismatched booking ID cannot disclose another gift (0.19863ms)
+✔ V111 malformed revision fails closed (0.307143ms)
+✔ V111 unknown workflow status fails closed (0.205976ms)
+✔ V111 terminal paid state remains read-only and minimal (0.917277ms)
+✔ V109 emulator runner is demo-only and never uses production credentials (1.550615ms)
+✔ V109 integration test refuses nonlocal endpoints (0.293665ms)
+✔ V109 integration test covers both manager entry and recovery callable (0.233428ms)
+✔ V109 integration test covers unauthenticated and missing App Check (0.274979ms)
+✔ V109 manager authorization is rechecked for each recovery request (0.412883ms)
+✔ V109 no direct Firestore access to gifts is granted (0.458629ms)
+✔ V112 emulator tests require demo project, local Auth and Firestore hosts (2.440148ms)
+✔ V112 emulator tests check anonymous and authenticated private reads and writes (0.510843ms)
+✔ V112 launcher refuses credentials and requires installed tools (0.310558ms)
+✔ V112 Firestore security rules deny direct private reads and writes (0.550465ms)
+✔ V106 manager entry checks role via server callable (1.147233ms)
+✔ V106 denies absent session and hides button for nonmanager (0.158839ms)
+✔ V106 rechecks before opening manager-only screen (0.158934ms)
+✔ V106 drops stale role responses on account change (0.134314ms)
+✔ V106 listens for signout and disposes listener (0.141709ms)
+✔ V106 entry does not render recipient or bank data (0.189162ms)
+✔ V110 authorized manager gets minimal status without writes (5.64492ms)
+✔ V110 receptionist cannot read direct callable (1.397073ms)
+✔ V110 former manager denied after role revoked (1.397357ms)
+✔ V110 gifts disabled prevents manager lookup (0.759037ms)
+✔ V110 current salon manager cannot bypass gift manager mismatch (0.868373ms)
+✔ V110 unauthenticated and no App Check are denied (1.195995ms)
+✔ V110 manager access role probe revocation is immediate (1.1372ms)
+✔ role check calls server authorization endpoint (1.645519ms)
+✔ role check uses salon id (0.317946ms)
+✔ role probe rechecks without periodic polling (1.007815ms)
+✔ role revocation clears visible result (0.857834ms)
+✔ inspection checks role again before displaying response (0.234326ms)
+✔ entry binds salon and functions to protected screen (0.250926ms)
+✔ lifecycle observer removed on dispose (0.238788ms)
+✔ V125 sign-out state gates session (1.886178ms)
+✔ V125 logout invalidates all outstanding request generations (0.453711ms)
+✔ V125 logout does not query backend role (0.403576ms)
+✔ V125 same uid re-login is new session (0.235893ms)
+✔ V125 logout clears role grant and coalesced probe (0.36337ms)
+✔ no periodic Firebase authorization reads (1.56918ms)
+✔ authorization checked on app resume (0.291717ms)
+✔ resume hides previous result before probing (0.283335ms)
+✔ inspection checks role before gift request (0.425836ms)
+✔ inspection rechecks role before showing status (0.330244ms)
+✔ coalesces concurrent role probes (0.184315ms)
+✔ removes lifecycle observer on dispose (0.291718ms)
+✔ post-response role check is fresh (6.488434ms)
+✔ fresh check awaits any prior probe (0.296462ms)
+✔ post-response check uses fresh probe (0.230134ms)
+✔ network failure clears cached permission (0.301484ms)
+✔ network failure clears prior results (0.264199ms)
+✔ resume clears prior results (0.178338ms)
+✔ V108 live role change immediately denies old manager (3.224716ms)
+✔ V108 receptionist cannot use manager role probe (0.435061ms)
+✔ V108 disabled gifting denies role probe (0.330812ms)
+✔ V108 authorized response exposes only boolean (0.906861ms)
+✔ V108 navigation rechecks same UID and salon after awaited role probe (0.374809ms)
+✔ V108 lifecycle revalidates role on salon/auth/functions changes (0.260082ms)
+✔ V104 manager reads only non-sensitive diagnostic (2.154357ms)
+✔ V104 manager from stale gift record cannot read (0.61532ms)
+✔ V104 wrong actor and disabled gifts denied (0.317506ms)
+✔ V104 malformed status fails closed (0.256843ms)
+✔ V104 endpoint is exported and never mutates state (0.539753ms)
+✔ V128 retry has independent generation (1.251856ms)
+✔ V128 session invalidation invalidates pending retries (0.830149ms)
+✔ V128 booking edits invalidate retries (0.340914ms)
+✔ V128 retry snapshots both generations (0.3426ms)
+✔ V128 retry rejects stale responses (0.418439ms)
+✔ retry has independent synchronous lock before awaiting role probe (1.761904ms)
+✔ retry always performs fresh authorization before inspection (0.34508ms)
+✔ retry lock released even on exception (0.310083ms)
+✔ retry button hidden while any operation is active (0.249901ms)
+✔ neutral Arabic progress status avoids exposing gift or bank details (0.247163ms)
+✔ retry is explicitly user initiated (2.973071ms)
+✔ retry always checks fresh manager role (0.312231ms)
+✔ failed inspection clears stale authorization and exposes generic message (0.255887ms)
+✔ retry is not automatically scheduled (0.525547ms)
+✔ blank booking id is rejected before calling API (0.336022ms)
+✔ changing booking id hides retry and previous result (0.288619ms)
+✔ V113 revocation between gift and salon reads denies old manager (3.188999ms)
+✔ V113 disabled gifting during status read denies without mutation (0.464495ms)
+✔ V113 old manager cannot regain access via stale gift owner after transfer (0.580932ms)
+✔ V113 new manager cannot access gift still assigned to previous manager (5.041561ms)
+✔ V113 successful status lookup returns minimal fields and no secret or write (1.340603ms)
+✔ V113 concurrent revoked and authorized lookups stay independently scoped (1.024077ms)
+✔ V127 role failure helper requires valid session (1.756805ms)
+✔ V127 role failure clears old data before message (0.397036ms)
+✔ V127 role failure enables manual retry (0.317728ms)
+✔ V127 denied role fails closed (0.965848ms)
+✔ V127 role exceptions show safe recovery only for current generation (0.809617ms)
+✔ V105 manager screen invokes only server diagnostic (1.869556ms)
+✔ V105 manager screen does not render PII or banking (0.660981ms)
+✔ V105 manager screen clears old results on input changes (0.231839ms)
+✔ V105 manager screen ignores stale responses (0.27061ms)
+✔ V105 API rejects unexpected fields and mismatched booking (0.258518ms)
+✔ V105 transport allows manager diagnostic with authenticated caller (0.197113ms)
+✔ screen observes session changes while an inspection is pending (0.909375ms)
+✔ late successful response cannot render after session switch (0.287401ms)
+✔ late failed response cannot render after session switch (0.222887ms)
+✔ screen blocks fresh inspection after signout (0.126345ms)
+✔ manager navigation passes session binding into detail screen (0.135949ms)
+✔ screen cancels session listener on dispose and rebinds on auth change (0.120414ms)
+✔ input epoch invalidates asynchronous reads (1.115604ms)
+✔ preflight binds to booking snapshot (0.247584ms)
+✔ booking changes invalidate preflight (0.303232ms)
+✔ retry binds to original booking (0.195417ms)
+✔ old pending operation cannot unlock new one (0.193051ms)
+✔ authorization probe is bounded (1.485801ms)
+✔ gift status request is bounded (0.425425ms)
+✔ authorization timeout fails closed (0.258889ms)
+✔ gift timeout clears status and enables manual retry (0.516ms)
+✔ late gift response cannot publish after generation changes (0.233468ms)
+✔ V126 subscribes to token refresh and claim events (1.978526ms)
+✔ V126 token events revoke cached manager role (0.308995ms)
+✔ V126 token events invalidate pending role checks (0.272226ms)
+✔ V126 valid token events reauthorize without polling (0.497921ms)
+✔ V126 token subscription cancelled on dispose and widget replacement (0.502476ms)
+✔ V114 revocation before transaction commit triggers retry and denies (4.415936ms)
+✔ V114 disabling gifts before commit triggers retry and denies (0.878758ms)
+✔ V114 unrelated update retry permits authorized minimal response (1.233746ms)
+✔ V114 manager role probe cannot grant recovery status to different manager (0.722613ms)
+✔ V92 opens only after authoritative recipientView call (2.045937ms)
+✔ V92 rejects mismatched booking IDs (0.953169ms)
+✔ V92 handles revocation or network failure without displaying cached gift (0.227295ms)
+✔ V92 maps actions to authenticated API and prevents duplicate opens (0.209453ms)
+✔ V92 recipient DTO permits revision but no financial fields (0.551704ms)
+✔ V92 inbox data is never passed as details object (0.396333ms)
+✔ V97 does not automatically retry a potentially committed action (1.191079ms)
+✔ V97 tells recipient uncertain outcome after callable failure (0.159494ms)
+✔ V97 reloads authoritative state before presenting action controls again (0.186455ms)
+✔ V97 callable timeout is bounded and error is sanitized (0.157796ms)
+✔ V97 server checks recipient ownership and transitions atomically (0.154ms)
+✔ V79 end-to-end in-memory: new recipient gets one push and old revision is rejected (2.819277ms)
+✔ V79 in-memory retry: failed send is retried by due sweep, then acknowledged (1.673309ms)
+✔ V79 in-memory reassignment before retry marks previous recipient obsolete (1.395392ms)
+✔ V79 in-memory no device token prevents send (0.426484ms)
+✔ V79 notification payload excludes bank and price fields (1.483063ms)
+✔ sends and acknowledges once (3.665805ms)
+✔ active lease blocks duplicate dispatch (0.357461ms)
+✔ old recipient revision is obsolete (0.386272ms)
+✔ no token is terminal (0.378286ms)
+✔ exhausted attempts become dead (0.36256ms)
+✔ future retry is not sent early (0.422302ms)
+✔ due retries and expired leases are dispatched (5.120496ms)
+✔ ignores unrelated collection group paths (0.555604ms)
+✔ isolates one dispatch failure (0.636752ms)
+✔ enforces bounded query sizes (0.424144ms)
+✔ entrypoint registers low-frequency scheduled task (1.059047ms)
+✔ sender reports but not paid (2.906686ms)
+✔ manager confirms only after report (1.293386ms)
+✔ sender cannot confirm (0.688945ms)
+✔ revoked manager denied (0.697598ms)
+✔ stale revision denied (1.049038ms)
+✔ manager rejection permits retry (0.591724ms)
+✔ sender reports transfer without marking gift paid (1.809155ms)
+✔ salon confirms reported transfer (0.353462ms)
+✔ salon can reject reported transfer for retry (0.346762ms)
+✔ sender cannot confirm payment (2.900027ms)
+✔ salon cannot report sender transfer (0.374732ms)
+✔ cannot confirm before sender report (0.246614ms)
+✔ stale revision rejected (0.24995ms)
+✔ cross salon mismatch rejected (0.294422ms)
+✔ duplicate transfer report rejected (0.42211ms)
+✔ paid state cannot be confirmed again (1.261498ms)
+✔ V89 individual reads require signed-in current owner (1.421792ms)
+✔ V89 list queries are explicitly forbidden (0.275714ms)
+✔ V89 projection revision must match authoritative record (0.185667ms)
+✔ V89 Flutter accepts revision in sanitized response (0.290065ms)
+✔ V89 callable independently checks live ownership and returns allowlisted projection (0.333185ms)
+✔ V102 matching receipt is confirmed read-only (3.165763ms)
+✔ V102 missing receipt does not imply success (0.460019ms)
+✔ V102 reassigned recipient denied (0.947944ms)
+✔ V102 receipt binding mismatch denied (0.464574ms)
+✔ V102 malformed and unauthenticated calls rejected (0.471156ms)
+✔ V102 client only clears after confirmed receipt, never automatically resends (0.581196ms)
+✔ V101 timestamp saved before dispatch (2.75988ms)
+✔ V101 seven-day local retention limit (0.33065ms)
+✔ V101 expired and future records fail closed (0.194808ms)
+✔ V101 malformed records do not silently permit new action (0.173107ms)
+✔ V101 no financial data persisted (0.472703ms)
+✔ V101 server dedup receipts retained (0.249764ms)
+✔ V99 API exposes explicit same-token submission without generating a token inside it (1.45717ms)
+✔ V99 first action retains request ID and uses explicit token API (0.449324ms)
+✔ V99 retry sends same saved token, never creates a new ID (0.280944ms)
+✔ V99 uncertain action blocks new actions until explicit retry (0.208111ms)
+✔ V99 clears token on authentication change or revocation (0.289684ms)
+✔ V99 server receipt atomically prevents duplicate audit (0.271444ms)
+✔ V88 projection read checks live gift existence (1.559508ms)
+✔ V88 projection read requires current recipient ownership (0.343074ms)
+✔ V88 projection read requires matching revision (0.174188ms)
+✔ V88 projection is still server-write-only (0.186954ms)
+✔ V88 authoritative gift documents remain private (0.406477ms)
+✔ V85 recipient action matrix blocks sender and manager at every recipient transition (7.495587ms)
+✔ V85 salon action matrix denies sender recipient and stranger without mutations (1.969272ms)
+✔ V85 sender bank and transfer endpoints deny every other role (2.939499ms)
+✔ V85 revoked manager cannot amend recipient or appointment (1.377059ms)
+✔ V85 recipient view access follows reassignment and remains minimal (2.483228ms)
+✔ V87: all documented static security checks pass (2.833017ms)
+✔ V87: report does not claim emulator tests ran (0.517927ms)
+✔ V87: report explicitly flags stale recipient projection risk (0.362208ms)
+✔ V87: report explicitly flags scheduler cost and notification race (0.488819ms)
+✔ V96 captures UID before recipient action verification (1.408556ms)
+✔ V96 prevents action submission if UID changed during preflight (0.258064ms)
+✔ V96 discards late action results from another session (0.380308ms)
+✔ V96 navigation binds open request to original UID (0.237376ms)
+✔ V96 keeps live guard without periodic reads (0.364939ms)
+✔ V96 hides gift on background and on listener failure (0.261362ms)
+✔ publishes sanitized view (3.525589ms)
+✔ rejects recipient mismatch (0.818981ms)
+✔ reassignment revokes prior view (0.764762ms)
+✔ older revision cannot overwrite newer view (0.710132ms)
+✔ revokes view (0.534466ms)
+✔ revoke absent is safe (0.52268ms)
+✔ invalid old recipient id rejected (0.691463ms)
+✔ invalid revision rejected (0.341775ms)
+✔ fails closed without Admin transaction (0.30702ms)
+✔ concurrent acceptance and reassignment cannot both authorize old recipient (6.643761ms)
+✔ concurrent reschedules leave booking, gift, and projection consistent (1.009618ms)
+✔ reassignment outbox targets new recipient and contains no bank or price fields (1.028156ms)
+✔ recipient view rejects unapproved keys (2.054844ms)
+✔ recipient UI does not display bank or price fields (0.738731ms)
+✔ recipient actions use injected server callback (0.234289ms)
+✔ transfer button only reports transfer (0.202981ms)
+✔ buttons disabled during submission (0.360464ms)
+✔ V67 server operations are separate by role (2.842255ms)
+✔ V67 rejects unexpected recipient response keys (0.214769ms)
+✔ V67 does not write to Firestore directly (0.257104ms)
+✔ V67 handles loading and retry (0.189633ms)
+✔ V67 sender and recipient use distinct routes (0.215217ms)
+✔ V68 uses Firebase callable endpoints instead of direct Firestore client writes (1.546045ms)
+✔ V68 rejects anonymous calls and unsupported operations (0.242783ms)
+✔ V68 validates request shape and action (0.177047ms)
+✔ V68 redacts raw backend errors (0.446741ms)
+✔ V68 declares Firebase dependencies (0.314963ms)
+✔ verified UID overrides forged client identity (1.450166ms)
+✔ missing App Check rejected (0.556835ms)
+✔ invalid ID token rejected (0.192662ms)
+✔ invalid App Check rejected (0.186576ms)
+✔ bank read uses verified UID (0.470671ms)
+✔ App Check cannot be silently disabled without explicit option (0.218449ms)
+✔ recipient sees sender and appointment (2.42483ms)
+✔ projection excludes sensitive fields recursively (0.743469ms)
+✔ unknown booking fields do not leak (0.274761ms)
+✔ unknown gift fields do not leak (0.260845ms)
+✔ reject other recipient (0.452428ms)
+✔ reject booking mismatch (0.411409ms)
+✔ reject salon mismatch (0.290537ms)
+✔ reject unsupported status (0.46824ms)
+✔ reject malformed service names (0.909726ms)
+✔ reject unsafe path identifiers (0.801033ms)
+✔ valid recipient view path (0.222967ms)
+✔ output uses fixed field allowlist (1.222303ms)
+✔ new pending event is due immediately (2.401778ms)
+✔ future retry is not scanned even if many future events precede it (8.895418ms)
+✔ expired sending lease is due, active lease excluded (0.689267ms)
+✔ terminal events have null due date (0.257469ms)
+✔ claim updates due date to lease deadline (0.505353ms)
+✔ settle failure sets due date to retry timestamp (0.635072ms)
+✔ settle success clears due date (0.284513ms)
+✔ reject unrelated paths and inconsistent due dates (0.460261ms)
+✔ worker failure isolated (1.559216ms)
+✔ bounded batch signals truncation (0.679439ms)
+✔ invalid inputs rejected (1.031056ms)
+✔ worker and trigger integrate using validated outbox path (3.151399ms)
+✔ trigger uses stable id for duplicate delivery (0.450875ms)
+✔ trigger refuses invalid event path and missing event id (0.808913ms)
+✔ scheduler and trigger share exact tenant path contract (1.439566ms)
+✔ emulator readiness probe never claims tests were run (69.855588ms)
+✔ worker refuses missing privileged dependencies (0.27658ms)
+✔ release gate fails closed on unverified integrations (1.463886ms)
+✔ existing gift code and Firebase harness are inventoried (0.397921ms)
+✔ evidence flags cannot be faked by truthy strings (0.374236ms)
+✔ even claimed verifications cannot bypass missing platform projects and full app integration (0.260242ms)
+✔ release report explicitly disclaims production readiness (0.631093ms)
+✔ processes pending and expired leases, skips future and active (13.442564ms)
+✔ paginates without repeating records (0.717504ms)
+✔ limits dispatch work and reports truncation (0.433306ms)
+✔ limits scan pages and reports truncation (0.639322ms)
+✔ rejects unrelated collection group documents (0.694858ms)
+✔ isolates one worker failure and continues (0.383599ms)
+✔ invalid scheduler inputs rejected (0.958655ms)
+✔ invalid clock rejected (0.271432ms)
+✔ worker ids differ per dispatch (0.593525ms)
+node:fs:483
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open '/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/.firebaserc'
+    at Object.readFileSync (node:fs:483:20)
+    at Object.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/security-config.test.cjs:5:24)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/.firebaserc'
+}
+
+Node.js v24.22.1
+✖ security-config.test.cjs (120.025494ms)
+✔ worker sends only generic notification with private token lookup (3.620722ms)
+✔ missing token fails permanently without sending (0.780085ms)
+✔ duplicate trigger after success does not send again (1.564257ms)
+✔ reject invalid event path before db access (1.018241ms)
+✔ reject invalid worker identity (0.29823ms)
+✔ reject missing trigger identity (0.173425ms)
+✔ reject invalid server dependencies (0.175173ms)
+ℹ tests 616
+ℹ suites 0
+ℹ pass 597
+ℹ fail 17
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 2397.681003
+
+✖ failing tests:
+
+test at booking-cancel-ledger-v160.test.cjs:18:1
+✖ approval releases only selected advance booking interval atomically (5.015791ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-cancel-ledger-v160.test.cjs:18:227)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at booking-cancel-ledger-v160.test.cjs:21:1
+✖ pending advance booking cancels without a ledger reservation (0.875136ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-cancel-ledger-v160.test.cjs:21:246)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at booking-functions-v136.test.cjs:6:1
+✖ production booking endpoint and dependencies are packaged (2.867651ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  ... Skipped lines
+  
+    "'use strict';\n" +
+      '// Server-side only. Firebase Admin credentials must never be bundled into Flutter.\n' +
+      "const {transition,STATES}=require('./booking-domain.cjs');\n" +
+  -   "const {reserveForApproval}=require('./booking-approval-ledger-v149.cjs');\n" +
+      'const ID=/^[A-Za-z0-9_-]{1,100}$/;\n' +
+      "function checkId(value,name){if(typeof value!=='string'||!ID.test(value))throw Error(`invalid ${name}`);return value;}\n" +
+      'function makeBookingFirestore({db}){\n' +
+      " if(!db||typeof db.doc!=='function'||typeof db.runTransaction!=='function')throw Error('invalid firestore');\n" +
+      ' async function salonAction({salonId,bookingId,uid,action,expectedRevision}){\n' +
+  ...
+      "   const next=transition(booking,action,{role:'salon',verified:true},{nextNumber});\n" +
+  -   "   if(action==='approve'&&booking.kind==='advance'){\n" +
+  -   '    const reserved=await reserveForApproval({db,tx,salonId,booking});\n' +
+  -   "    if(!reserved.ok)throw Error('appointment-unavailable:'+reserved.reason);\n" +
+  -   '   }\n' +
+      '   if(counterRef)tx.set(counterRef,{lastNumber:nextNumber},{merge:true});\n' +
+      '   tx.update(bookingRef,{state:next.state,number:next.number,revision:next.revision});\n' +
+      '   return next;\n' +
+      '  });\n' +
+      ' }\n' +
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-functions-v136.test.cjs:11:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "'use strict';\n// Server-side only. Firebase Admin credentials must never be bundled into Flutter.\nconst {transition,STATES}=require('./booking-domain.cjs');\nconst ID=/^[A-Za-z0-9_-]{1,100}$/;\nfunction checkId(value,name){if(typeof value!=='string'||!ID.test(value))throw Error(`invalid ${name}`);return value;}\nfunction makeBookingFirestore({db}){\n if(!db||typeof db.doc!=='function'||typeof db.runTransaction!=='function')throw Error('invalid firestore');\n async function salonAction({salonId,bookingId,uid,action,expectedRevision}){\n  checkId(salonId,'salonId');checkId(bookingId,'bookingId');checkId(uid,'uid');\n  if(!['approve','reject','skip','restore','complete'].includes(action))throw Error('invalid action');\n  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error('invalid revision');\n  const memberRef=db.doc(`salons/${salonId}/staff/${uid}`);\n  const bookingRef=db.doc(`salons/${salonId}/bookings/${bookingId}`);\n  return db.runTransaction(async tx=>{\n   // All reads before writes; membership is revalidated on every attempt/retry.\n   const memberSnap=await tx.get(memberRef);\n   const bookingSnap=await tx.get(bookingRef);\n   if(!memberSnap.exists||memberSnap.data().active!==true||!['owner','manager','reception'].includes(memberSnap.data().role))throw Error('unauthorized');\n   if(!bookingSnap.exists)throw Error('booking missing');\n   const booking=bookingSnap.data();\n   if(booking.id!==bookingId||booking.salonId!==salonId||booking.revision!==expectedRevision)throw Error('stale or mismatched booking');\n   let nextNumber;\n   let counterRef;\n   if(action==='approve'&&booking.kind==='direct'){\n    checkId(booking.serviceId,'serviceId');\n    counterRef=db.doc(`salons/${salonId}/queueCounters/${booking.serviceId}`);\n    const counterSnap=await tx.get(counterRef);\n    const current=counterSnap.exists?counterSnap.data().lastNumber:0;\n    if(!Number.isSafeInteger(current)||current<0||current>=Number.MAX_SAFE_INTEGER)throw Error('invalid counter');\n    nextNumber=current+1;\n   }\n   const next=transition(booking,action,{role:'salon',verified:true},{nextNumber});\n   if(counterRef)tx.set(counterRef,{lastNumber:nextNumber},{merge:true});\n   tx.update(bookingRef,{state:next.state,number:next.number,revision:next.revision});\n   return next;\n  });\n }\n return {salonAction};\n}\nmodule.exports={makeBookingFirestore};\n",
+    expected: "'use strict';\n// Server-side only. Firebase Admin credentials must never be bundled into Flutter.\nconst {transition,STATES}=require('./booking-domain.cjs');\nconst {reserveForApproval}=require('./booking-approval-ledger-v149.cjs');\nconst ID=/^[A-Za-z0-9_-]{1,100}$/;\nfunction checkId(value,name){if(typeof value!=='string'||!ID.test(value))throw Error(`invalid ${name}`);return value;}\nfunction makeBookingFirestore({db}){\n if(!db||typeof db.doc!=='function'||typeof db.runTransaction!=='function')throw Error('invalid firestore');\n async function salonAction({salonId,bookingId,uid,action,expectedRevision}){\n  checkId(salonId,'salonId');checkId(bookingId,'bookingId');checkId(uid,'uid');\n  if(!['approve','reject','skip','restore','complete'].includes(action))throw Error('invalid action');\n  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error('invalid revision');\n  const memberRef=db.doc(`salons/${salonId}/staff/${uid}`);\n  const bookingRef=db.doc(`salons/${salonId}/bookings/${bookingId}`);\n  return db.runTransaction(async tx=>{\n   // All reads before writes; membership is revalidated on every attempt/retry.\n   const memberSnap=await tx.get(memberRef);\n   const bookingSnap=await tx.get(bookingRef);\n   if(!memberSnap.exists||memberSnap.data().active!==true||!['owner','manager','reception'].includes(memberSnap.data().role))throw Error('unauthorized');\n   if(!bookingSnap.exists)throw Error('booking missing');\n   const booking=bookingSnap.data();\n   if(booking.id!==bookingId||booking.salonId!==salonId||booking.revision!==expectedRevision)throw Error('stale or mismatched booking');\n   let nextNumber;\n   let counterRef;\n   if(action==='approve'&&booking.kind==='direct'){\n    checkId(booking.serviceId,'serviceId');\n    counterRef=db.doc(`salons/${salonId}/queueCounters/${booking.serviceId}`);\n    const counterSnap=await tx.get(counterRef);\n    const current=counterSnap.exists?counterSnap.data().lastNumber:0;\n    if(!Number.isSafeInteger(current)||current<0||current>=Number.MAX_SAFE_INTEGER)throw Error('invalid counter');\n    nextNumber=current+1;\n   }\n   const next=transition(booking,action,{role:'salon',verified:true},{nextNumber});\n   if(action==='approve'&&booking.kind==='advance'){\n    const reserved=await reserveForApproval({db,tx,salonId,booking});\n    if(!reserved.ok)throw Error('appointment-unavailable:'+reserved.reason);\n   }\n   if(counterRef)tx.set(counterRef,{lastNumber:nextNumber},{merge:true});\n   tx.update(bookingRef,{state:next.state,number:next.number,revision:next.revision});\n   return next;\n  });\n }\n return {salonAction};\n}\nmodule.exports={makeBookingFirestore};\n",
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at booking-safety-v144.test.cjs:15:1
+✖ schedule change cannot bypass unavailable slot verification (2.175414ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'invalid-appointment'
+  - 'slot-verification-required'
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-safety-v144.test.cjs:15:221)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'invalid-appointment',
+    expected: 'slot-verification-required',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at booking-slot-v145.test.cjs:10:1
+✖ verified advance slot moves atomically after customer accepts (5.637368ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-slot-v145.test.cjs:10:200)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at booking-slot-v145.test.cjs:11:1
+✖ occupied slot refuses change (1.565722ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'invalid-appointment'
+  - 'slot-unavailable'
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-slot-v145.test.cjs:11:148)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'invalid-appointment',
+    expected: 'slot-unavailable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at booking-slot-v145.test.cjs:14:1
+✖ missing old reservation refuses change (1.463601ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'invalid-appointment'
+  - 'old-slot-not-owned'
+  
+      at TestContext.<anonymous> (/workspace/scratch/849f5e77d6b7/source/sayh_v162_project/booking-slot-v145.test.cjs:14:200)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'invalid-appointment',
+    expected: 'old-slot-not-owned',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at emulator-firestore-manager-v112.test.cjs:1:1
+✖ emulator-firestore-manager-v112.test.cjs (115.050681ms)
+  'test failed'
+
+test at emulator-functions-auth-v84.test.cjs:1:1
+✖ emulator-functions-auth-v84.test.cjs (143.810831ms)
+  'test failed'
+
+test at emulator-gift-conflicts-v82.test.cjs:1:1
+✖ emulator-gift-conflicts-v82.test.cjs (125.844009ms)
+  'test failed'
+
+test at emulator-gift-query-v89.test.cjs:1:1
+✖ emulator-gift-query-v89.test.cjs (113.042013ms)
+  'test failed'
+
+test at emulator-gift-views.test.cjs:1:1
+✖ emulator-gift-views.test.cjs (120.740703ms)
+  'test failed'
+
+test at emulator-manager-gift-v109.test.cjs:1:1
+✖ emulator-manager-gift-v109.test.cjs (150.523466ms)
+  'test failed'
+
+test at emulator-recipient-reassignment-v80.test.cjs:1:1
+✖ emulator-recipient-reassignment-v80.test.cjs (103.876052ms)
+  'test failed'
+
+test at emulator-recipient-revocation-v88.test.cjs:1:1
+✖ emulator-recipient-revocation-v88.test.cjs (142.099957ms)
+  'test failed'
+
+test at emulator-security.test.cjs:1:1
+✖ emulator-security.test.cjs (118.337617ms)
+  'test failed'
+
+test at security-config.test.cjs:1:1
+✖ security-config.test.cjs (120.025494ms)
+  'test failed'

@@ -1,0 +1,112 @@
+{
+  "free": {
+    "key": "free",
+    "code": "FREE",
+    "name": "مجانية",
+    "label": "مجانية",
+    "slogan": "البداية الأساسية",
+    "description": "باقة البداية الأساسية لتنظيم الحجوزات والأدوار والظهور في نتائج البحث.",
+    "price": 0,
+    "currency": "ريال",
+    "durationDays": null,
+    "isActive": true,
+    "sortOrder": 1,
+    "color": "#64748B",
+    "badge": "",
+    "maxMonthlyBookings": 10,
+    "maxOffers": 0,
+    "maxPortfolioImages": 3,
+    "maxServices": 3,
+    "maxEmployees": 2,
+    "maxFeaturedOffers": 0,
+    "features": [
+      "10 حجوزات شهرياً",
+      "بدون عروض ترويجية",
+      "3 صور في معرض الأعمال"
+    ]
+  },
+  "plus": {
+    "key": "plus",
+    "code": "PLUS",
+    "name": "Plus ✦",
+    "label": "Plus ✦",
+    "slogan": "وسّعي حضور مشغلك",
+    "description": "باقة زيادة الحجوزات والظهور في القائمة العامة وشريط العروض مع شارة التميز.",
+    "price": 149,
+    "currency": "ريال",
+    "durationDays": 30,
+    "isActive": true,
+    "sortOrder": 2,
+    "color": "#D81B60",
+    "badge": "✦",
+    "maxMonthlyBookings": null,
+    "maxOffers": 2,
+    "maxPortfolioImages": 6,
+    "maxServices": 6,
+    "maxEmployees": 5,
+    "maxFeaturedOffers": 0,
+    "features": [
+      "حجوزات غير محدودة شهرياً",
+      "إضافة حتى 2 عروض",
+      "6 صور في معرض الأعمال"
+    ],
+    "featureOverrides": {
+      "monthly_reports": false
+    }
+  },
+  "vip": {
+    "key": "vip",
+    "code": "VIP",
+    "name": "VIP 💎",
+    "label": "VIP 💎",
+    "slogan": "اكتشفي قوة مشغلك",
+    "description": "باقة نمو المشغل مع جدولة العروض والتقارير الإحصائية الشهرية الشاملة.",
+    "price": 249,
+    "currency": "ريال",
+    "durationDays": 30,
+    "isActive": true,
+    "sortOrder": 3,
+    "color": "#72082B",
+    "badge": "💎",
+    "popularBadge": "الخيار المميز",
+    "maxMonthlyBookings": null,
+    "maxOffers": 4,
+    "maxPortfolioImages": 12,
+    "maxServices": 12,
+    "maxEmployees": 10,
+    "maxFeaturedOffers": 0,
+    "features": [
+      "حجوزات غير محدودة شهرياً",
+      "إضافة حتى 4 عروض",
+      "12 صورة في معرض الأعمال"
+    ]
+  },
+  "pro": {
+    "key": "pro",
+    "code": "PRO",
+    "name": "PRO 👑",
+    "label": "PRO 👑",
+    "slogan": "ارتقي بقراراتك",
+    "description": "باقة الإدارة والاحتراف الكاملة مع التقارير المتقدمة وفرص سيح الحصرية.",
+    "price": 349,
+    "currency": "ريال",
+    "durationDays": 30,
+    "isActive": true,
+    "sortOrder": 4,
+    "color": "#FF6400",
+    "badge": "👑",
+    "maxMonthlyBookings": null,
+    "maxOffers": 6,
+    "maxPortfolioImages": 20,
+    "maxServices": null,
+    "maxEmployees": null,
+    "maxFeaturedOffers": 1,
+    "features": [
+      "حجوزات غير محدودة شهرياً",
+      "إضافة حتى 6 عروض",
+      "20 صورة في معرض الأعمال"
+    ]
+  },
+  "__offerLimitPolicy": "active_only",
+  "__customFeatures": []
+}

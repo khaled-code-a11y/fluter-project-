@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: rejects missing authenticated context
+ok 1 - rejects missing authenticated context
+  ---
+  duration_ms: 1.762668
+  type: 'test'
+  ...
+# Subtest: rejects forged uid and extra fields
+ok 2 - rejects forged uid and extra fields
+  ---
+  duration_ms: 0.308695
+  type: 'test'
+  ...
+# Subtest: uses verified caller identity, not request data
+ok 3 - uses verified caller identity, not request data
+  ---
+  duration_ms: 0.630731
+  type: 'test'
+  ...
+# Subtest: approves and allocates once
+ok 4 - approves and allocates once
+  ---
+  duration_ms: 0.553255
+  type: 'test'
+  ...
+# Subtest: App Check can be required
+ok 5 - App Check can be required
+  ---
+  duration_ms: 1.45181
+  type: 'test'
+  ...
+# Subtest: invalid payload rejected before database
+ok 6 - invalid payload rejected before database
+  ---
+  duration_ms: 0.428746
+  type: 'test'
+  ...
+# Subtest: binds authenticated uid and does not accept client identity
+ok 7 - binds authenticated uid and does not accept client identity
+  ---
+  duration_ms: 1.621865
+  type: 'test'
+  ...
+# Subtest: rejects injected customerUid
+ok 8 - rejects injected customerUid
+  ---
+  duration_ms: 0.21253
+  type: 'test'
+  ...
+# Subtest: requires authentication and app check
+ok 9 - requires authentication and app check
+  ---
+  duration_ms: 0.264699
+  type: 'test'
+  ...
+# Subtest: rejects inactive or missing service
+ok 10 - rejects inactive or missing service
+  ---
+  duration_ms: 0.348215
+  type: 'test'
+  ...
+# Subtest: validates appointment within 14 days
+ok 11 - validates appointment within 14 days
+  ---
+  duration_ms: 0.315696
+  type: 'test'
+  ...
+# Subtest: rejects extra fields and direct appointment
+ok 12 - rejects extra fields and direct appointment
+  ---
+  duration_ms: 1.325368
+  type: 'test'
+  ...
+# Subtest: reject anonymous and missing app check
+ok 13 - reject anonymous and missing app check
+  ---
+  duration_ms: 1.360532
+  type: 'test'
+  ...
+# Subtest: customer owner only and no private fields
+ok 14 - customer owner only and no private fields
+  ---
+  duration_ms: 0.38439
+  type: 'test'
+  ...
+# Subtest: staff list minimal and bounded
+ok 15 - staff list minimal and bounded
+  ---
+  duration_ms: 0.453064
+  type: 'test'
+  ...
+# Subtest: strict request shape
+ok 16 - strict request shape
+  ---
+  duration_ms: 0.13303
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 83.068956

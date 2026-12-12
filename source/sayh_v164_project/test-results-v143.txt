@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: proposal does not modify confirmed values until customer accepts
+ok 1 - proposal does not modify confirmed values until customer accepts
+  ---
+  duration_ms: 1.882618
+  type: 'test'
+  ...
+# Subtest: rejection preserves original values
+ok 2 - rejection preserves original values
+  ---
+  duration_ms: 0.479202
+  type: 'test'
+  ...
+# Subtest: unauthorized user cannot propose or accept
+ok 3 - unauthorized user cannot propose or accept
+  ---
+  duration_ms: 0.396238
+  type: 'test'
+  ...
+# Subtest: stale revision and duplicate pending proposal rejected
+ok 4 - stale revision and duplicate pending proposal rejected
+  ---
+  duration_ms: 1.780104
+  type: 'test'
+  ...
+# Subtest: invalid price and schedule rejected
+ok 5 - invalid price and schedule rejected
+  ---
+  duration_ms: 0.254814
+  type: 'test'
+  ...
+# Subtest: no app check or authentication rejected
+ok 6 - no app check or authentication rejected
+  ---
+  duration_ms: 0.328876
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 80.820109

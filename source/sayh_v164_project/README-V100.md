@@ -1,0 +1,9 @@
+# SAYH V100 — durable recipient gift retry token
+
+V100 adds `flutter/lib/gift_pending_operation_v100.dart` backed by `flutter_secure_storage` to retain an operation's idempotency token when the app process terminates during a gift response. Only booking ID, initiating Firebase UID, action and random request ID are stored; no gift details, names, pricing or bank information.
+
+The recipient detail restores the record before enabling new actions; a restored operation is treated as *uncertain* and can only be retried explicitly with the same request ID after checking the server-authorized view. A durable write must finish before the callable is sent. Confirmed successful responses remove the stored token. Authentication changes clear in-memory state; stored tokens remain scoped by UID and cannot be reused by another UID. Secure storage read/write failures fail closed.
+
+**Important limitations:** The client requires the Flutter secure-storage plugin and platform integration; Flutter SDK and Firebase Emulator were unavailable and not run. These are local Node source-contract tests, not runtime widget tests. Secure storage is device-dependent and not a server-side queue. A token may be inaccessible after device/keychain changes. A request that never reached the server may still appear uncertain; user confirmation is required before retry. The existing server V98 receipt implementation is relied on for deduplication. Review retention/cleanup of server receipts and client secure-storage records before production. No paid external service was introduced.
+
+Tests: 342/342 local Node tests passed with the selected non-emulator suite, including six new V100 contract tests. The count is not directly comparable with all historical test commands. The authoritative count is the Node TAP report in `test-results-v100.txt`.

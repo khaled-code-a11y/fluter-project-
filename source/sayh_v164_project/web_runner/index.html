@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>سيح Ⅰ | SAYH Ⅰ — المنصة المتكاملة والتصميم المعتمد</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/offers-marketplace.css">
+  <link rel="stylesheet" href="css/subscription-plans.css">
+</head>
+<body>
+
+  <!-- Top Control Switcher -->
+  <div class="top-bar">
+    <div class="title">
+      <img src="assets/extracted/sayh_3d_logo.jpg" style="height: 30px; border-radius: 7px;">
+      <span>منصة سيح Ⅰ (SAYH Ⅰ) — التصميم المعتمد والنظام المتزامن</span>
+      <span style="font-size: 11px; background: #065F46; color: #A7F3D0; padding: 3px 9px; border-radius: 12px;">
+        <i class="fa-solid fa-check-double"></i> REST API + 3 شاشات متزامنة
+      </span>
+    </div>
+    <div class="role-pills">
+      <button class="role-btn active" id="btn-view-customer" onclick="setViewMode('customer')">
+        <i class="fa-solid fa-mobile-screen"></i> 1. تطبيق العميلة
+      </button>
+      <button class="role-btn" id="btn-view-reception" onclick="setViewMode('reception')">
+        <i class="fa-solid fa-tablet-screen-button"></i> 2. لوحة استقبال المشغل
+        <span id="badge-rec-pending" style="display:none; background:#EF4444; color:white; border-radius:50%; padding:1px 6px; font-size:10px;">1</span>
+      </button>
+      <button class="role-btn" id="btn-view-owner" onclick="setViewMode('owner')">
+        <i class="fa-solid fa-crown"></i> 3. لوحة مالك التطبيق
+      </button>
+      <button class="role-btn" id="btn-view-all" onclick="setViewMode('all')">
+        <i class="fa-solid fa-cubes"></i> عرض الـ 3 شاشات معاً
+      </button>
+    </div>
+  </div>
+
+  <!-- Original Sayh Notification Audio Tracks -->
+  <audio id="audioBookingChime" preload="auto">
+    <source src="audio/sayh_booking_chime.wav" type="audio/wav">
+  </audio>
+  <audio id="audioOffersAlert" preload="auto">
+    <source src="audio/sayh_offers_elegant_alert_short_v6.wav" type="audio/wav">
+  </audio>
+
+  <!-- Main Workspace -->
+  <div class="workspace" id="mainWorkspace">
+
+    <!-- Screen 1: Mobile Device Container -->
+    <div class="phone-wrapper" id="phoneContainer">
+      <div class="phone-notch"></div>
+      <div class="screen" id="mobileScreen">
+
+        <!-- Plum Gradient Top Header (Hidden on Splash) -->
+        <div class="mobile-header" id="mobileHeader">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <button id="btnMobileBack" class="btn-header-circle" style="display: none; width: 30px; height: 30px; font-size: 12px;" onclick="goBackMobile()">
+              <i class="fa-solid fa-arrow-right"></i>
+            </button>
+            <button class="btn-location-pill" onclick="openCityModal()">
+              <i class="fa-solid fa-location-dot" style="color: #FF8A00;"></i>
+              <span id="currentCityLabel">الخرج</span>
+              <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.85;"></i>
+            </button>
+          </div>
+
+          <div class="header-brand-strip" onclick="navMobile('home')">
+            <img src="assets/extracted/sayh_header_logo.jpg" alt="SAYH Ⅰ">
+          </div>
+
+          <button class="btn-header-circle" onclick="openNotificationsModal()">
+            <i class="fa-regular fa-bell"></i>
+            <span class="badge-dot"></span>
+          </button>
+        </div>
+
+        <!-- Floating In-App Toast -->
+        <div id="inAppToast" class="toast-box">
+          <i id="toastIcon" class="fa-solid fa-circle-check"></i>
+          <span id="toastMsg">تمت العملية بنجاح</span>
+        </div>
+
+        <!-- Scrollable Content -->
+        <div id="mobileContent" class="mobile-scroll"></div>
+
+        <!-- Dark Plum Bottom Navigation Bar (5 Tabs per home_main.jpeg & salons_list.jpeg) -->
+        <div class="bottom-nav" id="mobileBottomNav">
+          <div class="nav-tab active" id="tab-home" onclick="navMobile('home')">
+            <i class="fa-solid fa-house"></i>
+            <span>الرئيسية</span>
+          </div>
+          <div class="nav-tab" id="tab-search" onclick="navMobile('salons')">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <span>البحث</span>
+          </div>
+          <div class="nav-tab" id="tab-fav" onclick="navMobile('favorites')">
+            <i class="fa-regular fa-heart"></i>
+            <span>المفضلة</span>
+          </div>
+          <div class="nav-tab" id="tab-gifts" onclick="navMobile('gifts')">
+            <i class="fa-solid fa-gift"></i>
+            <span>هدايا سيح</span>
+          </div>
+          <div class="nav-tab" id="tab-more" onclick="navMobile('more')">
+            <i class="fa-solid fa-ellipsis"></i>
+            <span>المزيد</span>
+          </div>
+        </div>
+
+        <!-- In-App Modals Centered Inside Phone Screen (Matching Figma Images 1-4) -->
+
+        <!-- Modal 1: Edit Booking (Customer Booking Modification System) -->
+        <div id="modalEditBooking" class="modal-backdrop phone-modal-backdrop">
+          <div class="figma-modal-card" style="max-height: 86vh; overflow-y: auto; width: 94%; max-width: 380px; padding: 16px 14px;">
+            <!-- Close Button (Left) -->
+            <button type="button" class="figma-modal-close-btn" onclick="closeModal('modalEditBooking')" aria-label="إغلاق">✕</button>
+
+            <!-- Title & Icon -->
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; padding-top: 2px;">
+              <i class="fa-solid fa-pen" style="color: #E11D48; font-size: 16px; transform: scaleX(-1);"></i>
+              <h3 style="margin: 0; font-size: 16px; font-weight: 900; color: #2D0A1E;">تعديل الحجز</h3>
+            </div>
+
+            <div id="editBookingDynamicBody" style="direction: rtl;"></div>
+          </div>
+        </div>
+
+        <!-- Modal 2: Edit Request Sent (Figma Image 2: طلب تعديل مرسل) -->
+        <div id="modalEditSent" class="modal-backdrop phone-modal-backdrop">
+          <div class="figma-modal-card" style="text-align: center;">
+            <!-- Close Button (Left) -->
+            <button type="button" class="figma-modal-close-btn" onclick="closeModal('modalEditSent')" aria-label="إغلاق">✕</button>
+
+            <!-- Title & Icon -->
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; padding-top: 2px;">
+              <i class="fa-regular fa-paper-plane" style="color: #EA580C; font-size: 18px; transform: scaleX(-1);"></i>
+              <h3 style="margin: 0; font-size: 17px; font-weight: 900; color: #2D0A1E;">طلب تعديل مرسل</h3>
+            </div>
+
+            <!-- Body text -->
+            <div style="margin-bottom: 16px;">
+              <div style="font-size: 13.5px; font-weight: 800; color: #2D0A1E; line-height: 1.6;">تم إرسال طلب التعديل إلى المشغل</div>
+              <div style="font-size: 13.5px; font-weight: 800; color: #2D0A1E; line-height: 1.6;">بانتظار الموافقة ...</div>
+            </div>
+
+            <!-- Status Pill Capsule -->
+            <div style="background: linear-gradient(180deg, #FFF7EE 0%, #FFEDDD 100%); border: 1px solid #FCD9BD; border-radius: 9999px; height: 42px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 16px; box-shadow: inset 0 1px 2px #FFFFFF;">
+              <i class="fa-regular fa-clock" style="color: #C2410C; font-size: 17px;"></i>
+              <div style="font-size: 13px;">
+                <span style="font-weight: 800; color: #431407;">حالة الطلب:</span>
+                <span style="font-weight: 900; color: #9A3412;"> بانتظار الموافقة</span>
+              </div>
+            </div>
+
+            <!-- Close Button -->
+            <button type="button" class="figma-btn-soft" style="width: 100%;" onclick="closeModal('modalEditSent')">
+              إغلاق
+            </button>
+          </div>
+        </div>
+
+        <!-- Modal 3: Edit Approved (Figma Image 3: تمت الموافقة على التعديل) -->
+        <div id="modalEditApproved" class="modal-backdrop phone-modal-backdrop">
+          <div class="figma-modal-card" style="text-align: center;">
+            <!-- Close Button (Left) -->
+            <button type="button" class="figma-modal-close-btn" onclick="closeModal('modalEditApproved')" aria-label="إغلاق">✕</button>
+
+            <!-- Title & Icon -->
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; padding-top: 2px;">
+              <i class="fa-solid fa-circle-check" style="color: #16A34A; font-size: 20px;"></i>
+              <h3 style="margin: 0; font-size: 17px; font-weight: 900; color: #064E3B;">تمت الموافقة على التعديل</h3>
+            </div>
+
+            <!-- Subtitle -->
+            <div style="font-size: 13px; font-weight: 800; color: #2D0A1E; margin-bottom: 14px;">
+              تم تحديث حجزك بنجاح
+            </div>
+
+            <!-- Inner Details Card -->
+            <div style="background: #FFFFFF; border: 1px solid #FFD8E7; border-radius: 18px; padding: 12px 14px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(236, 72, 153, 0.06); text-align: right; direction: rtl;">
+              <!-- Row 1: الخدمة -->
+              <div style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #FFE4EE;">
+                <i class="fa-solid fa-scissors" style="color: #EA580C; font-size: 15px; transform: rotate(-45deg); width: 20px; text-align: center;"></i>
+                <span style="font-size: 12.5px; font-weight: 800; color: #374151;">الخدمة:</span>
+                <strong id="modalApprovedServiceVal" style="font-size: 12.5px; font-weight: 900; color: #2D0A1E;">قص الشعر + منكير</strong>
+              </div>
+
+              <!-- Row 2: الموعد -->
+              <div style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 7px 0; border-bottom: 1px dashed #FFE4EE;">
+                <i class="fa-regular fa-calendar-days" style="color: #EA580C; font-size: 15px; width: 20px; text-align: center;"></i>
+                <span style="font-size: 12.5px; font-weight: 800; color: #374151;">الموعد:</span>
+                <strong id="modalApprovedApptVal" style="font-size: 12.5px; font-weight: 900; color: #2D0A1E;">الأحد 22 نوفمبر — 4:00 م</strong>
+              </div>
+
+              <!-- Row 3: الموظفة -->
+              <div style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 5px 0;">
+                <i class="fa-regular fa-user" style="color: #EA580C; font-size: 15px; width: 20px; text-align: center;"></i>
+                <span style="font-size: 12.5px; font-weight: 800; color: #374151;">الموظفة:</span>
+                <strong id="modalApprovedStaffVal" style="font-size: 12.5px; font-weight: 900; color: #2D0A1E;">سارة</strong>
+              </div>
+            </div>
+
+            <!-- Submit Button -->
+            <button type="button" class="figma-btn-orange" style="width: 100%;" onclick="closeModal('modalEditApproved')">
+              موافق
+            </button>
+          </div>
+        </div>
+
+        <!-- Modal 4: Cancel Booking Confirmation (Figma Image 4: إلغاء الحجز) -->
+        <div id="modalCancelBooking" class="modal-backdrop phone-modal-backdrop">
+          <div class="figma-modal-card" style="text-align: center;">
+            <!-- Close Button (Left) -->
+            <button type="button" class="figma-modal-close-btn" onclick="closeModal('modalCancelBooking')" aria-label="إغلاق">✕</button>
+
+            <!-- Title & Icon -->
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; padding-top: 2px;">
+              <i class="fa-regular fa-trash-can" style="color: #DC2626; font-size: 20px;"></i>
+              <h3 style="margin: 0; font-size: 17px; font-weight: 900; color: #2D0A1E;">إلغاء الحجز</h3>
+            </div>
+
+            <!-- Body Text -->
+            <div style="margin-bottom: 18px;">
+              <div style="font-size: 14.5px; font-weight: 900; color: #2D0A1E; line-height: 1.6; margin-bottom: 6px;">هل تريد إرسال طلب إلغاء هذا الحجز؟</div>
+              <div style="font-size: 13px; font-weight: 700; color: #4A1D2B; line-height: 1.6;">سيتم إرساله للمشغل للموافقة عليه.</div>
+            </div>
+
+            <!-- Bottom Buttons (RTL: Right is إرسال الطلب, Left is تراجع) -->
+            <div style="display: flex; gap: 8px; direction: rtl;">
+              <button type="button" class="figma-btn-orange" style="flex: 1.25;" onclick="executeBookingCancel()">
+                <i class="fa-regular fa-paper-plane" style="font-size: 15px; transform: scaleX(-1);"></i>
+                <span>إرسال الطلب</span>
+              </button>
+              <button type="button" class="figma-btn-soft" style="flex: 1;" onclick="closeModal('modalCancelBooking')">
+                تراجع
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Screen 2: Salon Reception Tablet Dashboard -->
+    <div class="tablet-wrapper" id="tabletContainer">
+      <div class="tablet-screen" id="tabletScreen"></div>
+    </div>
+
+    <!-- Screen 3: Application Owner Dashboard -->
+    <div class="owner-wrapper" id="ownerContainer">
+      <div class="owner-screen" id="ownerScreen"></div>
+    </div>
+
+  </div>
+
+  <!-- MODALS -->
+
+  <!-- Modal: Reception Confirm Gift Payment ("نعم، تم الاستلام" per SAYH_APPROVALS_2026-11-16 Section 3) -->
+  <div id="modalConfirmGiftPayment" class="modal-backdrop">
+    <div class="modal-box" style="text-align: center;">
+      <div style="font-size: 40px; color: var(--success); margin-bottom: 8px;"><i class="fa-solid fa-money-check-dollar"></i></div>
+      <h3 style="font-size: 16px; margin-bottom: 6px;">تأكيد استلام المبلغ البنكي</h3>
+      <p style="font-size: 12.5px; color: var(--text-body); margin-bottom: 16px;">هل تحققتِ من وصول الحوالة المالية الفعلية إلى الحساب البنكي للمشغل؟</p>
+      <div style="display: flex; gap: 10px;">
+        <button class="btn-glow" style="flex: 1.2; background: var(--success);" onclick="executeConfirmGiftPayment()">نعم، تم الاستلام ✔</button>
+        <button class="btn-glow-outline" style="flex: 1;" onclick="closeModal('modalConfirmGiftPayment')">رجوع</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: City Picker -->
+  <div id="modalCityPicker" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 12px;">
+        <h3 style="font-size: 15.5px;"><i class="fa-solid fa-location-dot" style="color: var(--primary);"></i> اختر مدينتك</h3>
+        <button onclick="closeModal('modalCityPicker')" style="background: none; border: none; font-size: 18px; color: #94A3B8; cursor: pointer;">&times;</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;" id="cityOptionsContainer"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Notifications Inbox -->
+  <div id="modalNotifications" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 12px;">
+        <h3 style="font-size: 15.5px; margin: 0; display: flex; align-items: center; gap: 6px;"><i class="fa-solid fa-bell" style="color: var(--primary);"></i> <span>الإشعارات والتنبيهات</span></h3>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" onclick="markAllNotificationsRead()" style="border: 1px solid #F9D5DF; background: #FFF5F8; color: #E11D48; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 8px; cursor: pointer;">قراءة الكل</button>
+          <button type="button" onclick="closeModal('modalNotifications')" style="background: none; border: none; font-size: 18px; color: #94A3B8; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+      </div>
+      <div id="notificationsModalList"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Staff Picker -->
+  <div id="modalStaffPicker" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 360px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 12px;">
+        <h3 style="font-size: 15.5px;"><i class="fa-solid fa-user" style="color: var(--primary);"></i> اختر الموظفة (اختياري)</h3>
+        <button onclick="closeModal('modalStaffPicker')" style="background: none; border: none; font-size: 18px; color: #94A3B8; cursor: pointer;">&times;</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;" id="staffOptionsContainer"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Partner Join Intake Form -->
+  <div id="modalPartnerJoin" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 12px;">
+        <h3 style="font-size: 15.5px; color: #5C0628;"><i class="fa-solid fa-crown" style="color: var(--primary);"></i> انضمي كصالون شريك في سيح</h3>
+        <button onclick="closeModal('modalPartnerJoin')" style="background: none; border: none; font-size: 18px; color: #94A3B8; cursor: pointer;">&times;</button>
+      </div>
+      <form onsubmit="submitPartnerJoinForm(event)">
+        <div class="form-group">
+          <label>اسم الصالون / المشغل *</label>
+          <input type="text" id="join_salon_name" class="form-control" placeholder="مثال: مركز لوتس بيوتي">
+          <div id="err_join_name" class="form-error">يرجى إدخال اسم المشغل (3 أحرف على الأقل)</div>
+        </div>
+        <div class="form-group">
+          <label>المدينة المتاحة *</label>
+          <select id="join_salon_city" class="form-control"></select>
+        </div>
+        <div class="form-group">
+          <label>الحي</label>
+          <input type="text" id="join_salon_district" class="form-control" placeholder="مثال: حي الخزامى">
+        </div>
+        <div class="form-group">
+          <label>رقم الواتساب / الجوال *</label>
+          <input type="tel" id="join_salon_phone" class="form-control" placeholder="05XXXXXXXX" dir="ltr" style="text-align: right;">
+          <div id="err_join_phone" class="form-error">يرجى إدخال رقم جوال يبدأ بـ 05 (10 أرقام)</div>
+        </div>
+        <div class="form-group">
+          <label>الباقة المطلوبة (عرض المؤسسين 3 أشهر مجاناً)</label>
+          <select id="join_salon_plan" class="form-control">
+            <option value="PRO">PRO 👑 — 349 ريال/شهرياً</option>
+            <option value="VIP">VIP 💎 — 249 ريال/شهرياً</option>
+            <option value="Plus">Plus ✦ — 149 ريال/شهرياً</option>
+          </select>
+        </div>
+        <button type="submit" class="btn-glow" style="width: 100%; background: #16A34A;">
+          <i class="fa-brands fa-whatsapp"></i> إرسال الطلب وتجهيز رسالة واتساب
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: WhatsApp Redirect Preview -->
+  <div id="modalWhatsappSim" class="modal-backdrop">
+    <div class="modal-box" style="text-align: center; border-top: 5px solid #25D366;">
+      <div style="font-size: 40px; color: #25D366; margin-bottom: 8px;"><i class="fa-brands fa-whatsapp"></i></div>
+      <h3 style="font-size: 16px; margin-bottom: 6px;">توجيه إلى واتساب منصة سيح ون</h3>
+      <p style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px;">تم حفظ الطلب وإرساله للوحة المالك، وهذه رسالة الواتساب الجاهزة:</p>
+      <div id="whatsappSimMsg" style="background: #F0FDF4; border: 1px solid #86EFAC; border-radius: 12px; padding: 12px; font-size: 12px; text-align: right; color: #166534; line-height: 1.65; margin-bottom: 14px;"></div>
+      <button class="btn-glow" style="width: 100%; background: #25D366;" onclick="closeModal('modalWhatsappSim'); showToast('تم تأكيد إرسال الطلب للواتساب وللوحة المالك ✔✔', 'success');">إغلاق والعودة للتطبيق</button>
+    </div>
+  </div>
+
+  <!-- Modal: Owner Direct Operator Registration -->
+  <div id="modalOperatorRegister" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 14px;">
+        <h3 style="font-size: 15.5px; color: #5C0628;"><i class="fa-solid fa-store" style="color: var(--primary);"></i> تسجيل مشغل جديد</h3>
+        <button onclick="closeModal('modalOperatorRegister')" style="background: none; border: none; font-size: 18px; color: #94A3B8; cursor: pointer;">&times;</button>
+      </div>
+      <form id="operatorRegisterForm" onsubmit="handleOperatorSubmit(event)">
+        <div class="form-group">
+          <label>اسم المشغل / الصالون *</label>
+          <input type="text" id="op_name" class="form-control" placeholder="مثال: مشغل جوري الفاخر">
+          <div id="err_op_name" class="form-error">يرجى كتابة اسم المشغل بشكل صحيح (3 أحرف فأكثر)</div>
+        </div>
+        <div class="form-group">
+          <label>المدينة المفعّلة حالياً *</label>
+          <select id="op_city" class="form-control"></select>
+        </div>
+        <div class="form-group">
+          <label>الحي / الموقع *</label>
+          <input type="text" id="op_district" class="form-control" placeholder="مثال: حي الخزامى">
+          <div id="err_op_district" class="form-error">يرجى تحديد اسم الحي</div>
+        </div>
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label style="font-size: 12px; font-weight: 800; color: #491023; display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span>موقع المشغل على خرائط Google 📍</span>
+            <button type="button" class="btn-glow-outline" onclick="detectOperatorLocation()" style="padding: 2px 8px; font-size: 10.5px; border-radius: 8px; cursor: pointer;">
+              <i class="fa-solid fa-crosshairs"></i> تحديد موقعي الحالي
+            </button>
+          </label>
+          <input type="text" id="op_map_url" class="form-control" placeholder="https://maps.google.com/?q=... أو الصق رابط خرائط Google" oninput="parseGoogleMapsUrl(this.value)" style="font-size: 11.5px; margin-bottom: 6px;">
+          
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>
+              <input type="number" step="any" id="op_lat" class="form-control" placeholder="خط العرض (Lat): 24.1485" style="font-size: 11px; direction: ltr; text-align: left;">
+            </div>
+            <div>
+              <input type="number" step="any" id="op_lng" class="form-control" placeholder="خط الطول (Lng): 47.3090" style="font-size: 11px; direction: ltr; text-align: left;">
+            </div>
+          </div>
+          <div style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">
+            يتم توجيه العملاء إلى هذا الموقع مباشرة عبر خرائط Google عند النقر على زر «الموقع».
+          </div>
+        </div>
+        <div class="form-group">
+          <label>رقم جوال الإدارة (للاتصال المباشر tel:) *</label>
+          <input type="tel" id="op_phone" class="form-control" placeholder="05XXXXXXXX" dir="ltr" style="text-align: right;">
+          <div id="err_op_phone" class="form-error">يرجى إدخال رقم جوال سعودي يبدأ بـ 05 (10 أرقام)</div>
+        </div>
+        <div class="form-group">
+          <label>الباقة المختارة *</label>
+          <select id="op_plan" class="form-control">
+            <option value="Plus">باقة Plus — 149 ريال/شهرياً</option>
+            <option value="VIP" selected>باقة VIP — 249 ريال/شهرياً</option>
+            <option value="PRO">باقة PRO 👑 — 349 ريال/شهرياً</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: 10px; margin-top: 14px;">
+          <button type="submit" id="btn_op_save" class="btn-glow" style="flex: 1;"><i class="fa-solid fa-floppy-disk"></i> حفظ واعتماد المشغل</button>
+          <button type="button" class="btn-glow-outline" style="flex: 0.7;" onclick="closeModal('modalOperatorRegister')">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Add New City (إدارة المدن) -->
+  <div id="modalAddCity" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 440px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 14px;">
+        <h3 style="font-size: 15.5px; color: #5C0628; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-city" style="color: var(--primary);"></i>
+          <span>إضافة مدينة جديدة</span>
+        </h3>
+        <button type="button" onclick="closeModal('modalAddCity')" style="background: none; border: none; font-size: 20px; color: #94A3B8; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+      <form id="addCityForm" onsubmit="handleAddCitySubmit(event)">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label style="font-size: 12.5px; font-weight: 800; color: #491023; display: block; margin-bottom: 5px;">اسم المدينة *</label>
+          <input type="text" id="new_city_name" class="form-control" placeholder="مثال: الرياض، جدة، الدمام، مكة المكرمة..." required style="border-radius: 12px; font-size: 12.5px;">
+          <div id="err_new_city_name" class="form-error" style="color: #E11D48; font-size: 11px; margin-top: 4px; display: none;">يرجى كتابة اسم مدينة صحيح</div>
+        </div>
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label style="font-size: 12.5px; font-weight: 800; color: #491023; display: block; margin-bottom: 5px;">التسمية التوضيحية (اختياري)</label>
+          <input type="text" id="new_city_label" class="form-control" placeholder="مثال: متوفرة ومتاحة لكافة الخدمات 🌸" style="border-radius: 12px; font-size: 12px;">
+        </div>
+        <div class="form-group" style="margin-bottom: 16px; background: #FFF7ED; padding: 12px 14px; border-radius: 14px; border: 1.5px solid #FED7AA; display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <div style="font-size: 12.5px; font-weight: 900; color: #9A3412;">حالة التفعيل الفوري (Active)</div>
+            <div style="font-size: 11px; color: #B45309;">إتاحة المدينة مباشرة للمستخدمين في التطبيق والمشاغل</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="new_city_active" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn-glow-outline" onclick="closeModal('modalAddCity')" style="padding: 8px 16px; font-size: 12px; border-radius: 12px;">إلغاء</button>
+          <button type="submit" class="btn-glow" style="padding: 8px 20px; font-size: 12.5px; border-radius: 12px; font-weight: 900;">✔ حفظ وإضافة المدينة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add New Portfolio Item (واجهة صاحب المشغل - معرض الأعمال) -->
+  <div id="modalAddPortfolio" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 520px; max-height: 90vh; overflow-y: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 14px;">
+        <h3 style="font-size: 16px; color: #5C0628; display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 900;">
+          <i class="fa-solid fa-photo-film" style="color: var(--primary);"></i>
+          <span>إضافة عمل جديد لمعرض المشغل</span>
+        </h3>
+        <button type="button" onclick="closeModal('modalAddPortfolio')" style="background: none; border: none; font-size: 20px; color: #94A3B8; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+
+      <form id="formAddPortfolio" onsubmit="submitAddPortfolio(event)">
+        <!-- الخطوة 1: اختيار نوع المحتوى (صورة أو فيديو) -->
+        <div style="margin-bottom: 14px;">
+          <label style="font-size: 12px; font-weight: 800; color: #491023; display: block; margin-bottom: 6px;">نوع المحتوى المراد إضافته *</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" id="pf_btn_type_image" class="btn-glow" style="padding: 9px 12px; font-size: 12px; font-weight: 900; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="setPortfolioType('image')">
+              <i class="fa-regular fa-image" style="font-size: 15px;"></i>
+              <span>📷 صورة (Image)</span>
+            </button>
+            <button type="button" id="pf_btn_type_video" class="btn-glow-outline" style="padding: 9px 12px; font-size: 12px; font-weight: 900; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="setPortfolioType('video')">
+              <i class="fa-solid fa-film" style="font-size: 15px;"></i>
+              <span>🎥 فيديو (Video)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- الخطوة 2: اختيار طريقة الإضافة (رفع من الجهاز أو رابط خارجي) -->
+        <div style="margin-bottom: 14px;">
+          <label style="font-size: 12px; font-weight: 800; color: #491023; display: block; margin-bottom: 6px;">طريقة الإضافة *</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" id="pf_btn_source_upload" class="btn-glow" style="padding: 8px 12px; font-size: 11.5px; font-weight: 800; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;" onclick="setPortfolioSource('upload')">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+              <span id="pf_label_source_upload">رفع من الجهاز</span>
+            </button>
+            <button type="button" id="pf_btn_source_url" class="btn-glow-outline" style="padding: 8px 12px; font-size: 11.5px; font-weight: 800; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;" onclick="setPortfolioSource('url')">
+              <i class="fa-solid fa-link"></i>
+              <span id="pf_label_source_url">إدخال رابط مباشر</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- الخطوة 3 (أ): منطقة رفع الملفات بالسحب والإفلات أو الاختيار -->
+        <div id="pf_section_upload" style="margin-bottom: 14px;">
+          <div id="pf_dropzone" style="border: 2px dashed #F1A7BC; background: #FFF9FA; border-radius: 16px; padding: 20px 14px; text-align: center; cursor: pointer; transition: all 0.2s;" onclick="document.getElementById('pf_file_input').click()" ondragover="handlePortfolioDragOver(event)" ondragleave="handlePortfolioDragLeave(event)" ondrop="handlePortfolioDrop(event)">
+            <input type="file" id="pf_file_input" style="display: none;" onchange="handlePortfolioFileChange(this.files)">
+            <div style="width: 48px; height: 48px; margin: 0 auto 10px; border-radius: 50%; background: #FFE4EC; display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 22px;">
+              <i class="fa-solid fa-cloud-arrow-up" id="pf_dropzone_icon"></i>
+            </div>
+            <strong style="display: block; font-size: 13px; color: #491023; margin-bottom: 4px;" id="pf_dropzone_title">
+              اضغط لاختيار صورة من جهازك أو اسحبها هنا
+            </strong>
+            <div style="font-size: 11px; color: var(--text-muted); line-height: 1.5;" id="pf_dropzone_hint">
+              يدعم JPG, PNG, WEBP, GIF (حجم أقصى 40MB) — متوافق مع الموبايل والكمبيوتر
+            </div>
+          </div>
+        </div>
+
+        <!-- الخطوة 3 (ب): منطقة إدخال الرابط المباشر -->
+        <div id="pf_section_url" style="display: none; margin-bottom: 14px;">
+          <div class="form-group" style="margin-bottom: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <label style="font-size: 12px; font-weight: 800; color: #491023; margin: 0;" id="pf_url_label">رابط الصورة *</label>
+              <span style="font-size: 10.5px; color: var(--text-muted);" id="pf_url_hint">رابط خارجي مباشر</span>
+            </div>
+            <input type="text" id="pf_url_input" class="form-control" placeholder="https://... أدخل الرابط هنا" oninput="handlePortfolioUrlInput(this.value)" style="border-radius: 12px; font-size: 12px; direction: ltr; text-align: left;">
+          </div>
+        </div>
+
+        <!-- صندوق المعاينة الحية وإلغاء/استبدال المحتوى (Live Preview) -->
+        <div id="pf_preview_box" style="display: none; margin-bottom: 14px; background: #FFFFFF; border: 1.5px solid #F1D2DB; border-radius: 14px; padding: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.04);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <div style="font-size: 11.5px; font-weight: 800; color: #15803D; display: flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>معاينة المحتوى جاهزة:</span>
+            </div>
+            <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10.5px; border-radius: 8px; color: #DC2626; border-color: #FECACA;" onclick="cancelPortfolioMedia()">
+              <i class="fa-solid fa-xmark"></i> إلغاء واستبدال الملف
+            </button>
+          </div>
+
+          <div id="pf_preview_media" style="width: 100%; max-height: 200px; border-radius: 10px; overflow: hidden; background: #0F0208; display: flex; align-items: center; justify-content: center; margin-bottom: 8px;">
+            <!-- Dynamic <img> or <video> or iframe -->
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #491023; background: #FFF7F9; padding: 6px 10px; border-radius: 8px;">
+            <span id="pf_preview_filename" style="font-weight: 800; direction: ltr; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;">media.png</span>
+            <span id="pf_preview_filesize" style="font-size: 10.5px; background: white; padding: 2px 6px; border-radius: 6px; border: 1px solid #F8D7E0; color: #72082B; font-weight: 800;">0 KB</span>
+          </div>
+        </div>
+
+        <!-- عنوان أو وصف العمل -->
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label style="font-size: 12px; font-weight: 800; color: #491023; display: block; margin-bottom: 6px;">عنوان أو وصف العمل *</label>
+          <input type="text" id="pf_title" class="form-control" placeholder="مثال: تسريحة شعر عروس ملكية 2026..." required style="border-radius: 12px; font-size: 12.5px;">
+        </div>
+
+        <!-- أزرار نماذج جاهزة سريعة للاختبار -->
+        <div style="margin-bottom: 14px; background: #FFF7F9; border: 1px solid #F8D7E0; border-radius: 12px; padding: 8px 12px;">
+          <div style="font-size: 11px; font-weight: 800; color: #72082B; margin-bottom: 6px;">نماذج سريعة للاختبار:</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10.5px; border-radius: 8px;" onclick="setPortfolioPreset('assets/extracted/salon_gallery_main.jpg', 'image', 'تصفيف شعر عروس فاخر')">📷 تسريحة شعر</button>
+            <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10.5px; border-radius: 8px;" onclick="setPortfolioPreset('assets/extracted/service_card_manicure.jpg', 'image', 'منكير وبديكير احترافي')">📷 منكير وبديكير</button>
+            <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10.5px; border-radius: 8px;" onclick="setPortfolioPreset('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'video', 'فيديو تعريفي لخدمات المشغل')">🎥 فيديو يوتيوب</button>
+          </div>
+        </div>
+
+        <!-- تنبيه نظام المراجعة الصارم -->
+        <div style="background: #FFFBEB; border: 1.2px solid #FDE68A; border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; display: flex; align-items: flex-start; gap: 8px;">
+          <i class="fa-solid fa-circle-exclamation" style="color: #D97706; font-size: 15px; margin-top: 2px;"></i>
+          <div style="font-size: 11.5px; color: #92400E; line-height: 1.6;">
+            <strong>نظام المراجعة والموافقة (Moderation):</strong>
+            أي محتوى تتم إضافته (سواء بالرفع أو الرابط) يدخل تلقائياً بحالة <strong>تحت المراجعة (Pending Review)</strong>، ولن يظهر للعامة إلا بعد موافقة الأدمن.
+          </div>
+        </div>
+
+        <!-- أزرار الإجراء -->
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn-glow-outline" onclick="closeModal('modalAddPortfolio')" style="padding: 8px 16px; font-size: 12px; border-radius: 12px;">إلغاء</button>
+          <button type="submit" id="pf_submit_btn" class="btn-glow" style="padding: 8px 20px; font-size: 12.5px; border-radius: 12px; font-weight: 900;">
+            <i class="fa-solid fa-paper-plane"></i> إرسال للمراجعة والاعتماد
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Reject Portfolio Item (لوحة تحكم الأدمن - سبب الرفض) -->
+  <div id="modalRejectPortfolio" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 440px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 14px;">
+        <h3 style="font-size: 15.5px; color: #991B1B; display: flex; align-items: center; gap: 8px; margin: 0;">
+          <i class="fa-solid fa-triangle-exclamation" style="color: #DC2626;"></i>
+          <span>رفض نشر العمل في المعرض</span>
+        </h3>
+        <button type="button" onclick="closeModal('modalRejectPortfolio')" style="background: none; border: none; font-size: 20px; color: #94A3B8; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+
+      <form id="formRejectPortfolio" onsubmit="submitRejectPortfolio(event)">
+        <div style="font-size: 12.5px; color: #4B1D2C; margin-bottom: 10px;">
+          يرجى كتابة سبب الرفض لتوضيحه لصاحب المشغل في إشعاراته:
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label style="font-size: 12px; font-weight: 800; color: #491023; display: block; margin-bottom: 5px;">سبب الرفض *</label>
+          <textarea id="pf_reject_reason" class="form-control" rows="3" placeholder="مثال: جودة الصورة غير واضحة، أو المحتوى لا يتوافق مع معايير المنصة..." required style="border-radius: 12px; font-size: 12px; line-height: 1.5;"></textarea>
+        </div>
+
+        <!-- أسباب نموذجية جاهزة -->
+        <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 16px;">
+          <button type="button" class="btn-glow-outline" style="padding: 2px 7px; font-size: 10px; border-radius: 6px;" onclick="setRejectReason('جودة الصورة أو الفيديو منخفضة ولا تتناسب مع معايير المنصة')">جودة منخفضة</button>
+          <button type="button" class="btn-glow-outline" style="padding: 2px 7px; font-size: 10px; border-radius: 6px;" onclick="setRejectReason('المحتوى غير مطابق للخدمات المقدمة بالمشغل')">محتوى غير مطابق</button>
+          <button type="button" class="btn-glow-outline" style="padding: 2px 7px; font-size: 10px; border-radius: 6px;" onclick="setRejectReason('الرابط الخارجي أو الفيديو لا يعمل أو غير صالح')">رابط غير صالح</button>
+        </div>
+
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn-glow-outline" onclick="closeModal('modalRejectPortfolio')" style="padding: 8px 16px; font-size: 12px; border-radius: 12px;">تراجع</button>
+          <button type="submit" class="btn-glow" style="padding: 8px 20px; font-size: 12.5px; border-radius: 12px; font-weight: 900; background: #DC2626; border-color: #EF4444;">
+            <i class="fa-solid fa-ban"></i> تأكيد الرفض وإشعار المشغل
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Reject Booking Modal (لوحة تحكم المشغل - رفض الحجز مع ذكر السبب) -->
+  <div id="modalRejectBooking" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 440px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1D2DB; padding-bottom: 10px; margin-bottom: 14px;">
+        <h3 style="font-size: 15.5px; color: #991B1B; display: flex; align-items: center; gap: 8px; margin: 0;">
+          <i class="fa-solid fa-ban" style="color: #DC2626;"></i>
+          <span>رفض الحجز وإشعار العميلة</span>
+        </h3>
+        <button type="button" onclick="closeModal('modalRejectBooking')" style="background: none; border: none; font-size: 20px; color: #94A3B8; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+
+      <form id="formRejectBooking" onsubmit="submitRejectBooking(event)">
+        <div style="font-size: 12.5px; color: #4B1D2C; margin-bottom: 8px;">
+          سيتم رفض الحجز <strong id="reject_booking_badge_code" dir="ltr" style="color: #E11D48; font-family: monospace;"></strong> وإرسال إشعار فوري للعميلة موضحاً سبب الرفض:
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label style="font-size: 12px; font-weight: 800; color: #491023; display: block; margin-bottom: 5px;">سبب عدم الموافقة على الحجز *</label>
+          <textarea id="booking_reject_reason_inp" class="form-control" rows="3" placeholder="مثال: نعتذر منكِ، المشغل مكتمل ولا توجد أدوار شاغرة حالياً..." required style="border-radius: 12px; font-size: 12px; line-height: 1.5;"></textarea>
+        </div>
+
+        <!-- أسباب نموذجية جاهزة لسرعة الاستخدام -->
+        <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 16px;">
+          <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10px; border-radius: 8px;" onclick="setBookingRejectReason('نعتذر، المشغل مكتمل حالياً ولا يمكن استقبال حجوزات جديدة')">المشغل مكتمل</button>
+          <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10px; border-radius: 8px;" onclick="setBookingRejectReason('نعتذر، الموظفة المطلوبة غير متاحة في هذا التوقيت')">الموظفة غير متاحة</button>
+          <button type="button" class="btn-glow-outline" style="padding: 3px 8px; font-size: 10px; border-radius: 8px;" onclick="setBookingRejectReason('نعتذر، المشغل مغلق مؤقتاً لأعمال الصيانة والتجهيز')">أعمال صيانة</button>
+        </div>
+
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn-glow-outline" onclick="closeModal('modalRejectBooking')" style="padding: 8px 16px; font-size: 12px; border-radius: 12px;">تراجع</button>
+          <button type="submit" class="btn-glow" style="padding: 8px 20px; font-size: 12.5px; border-radius: 12px; font-weight: 900; background: #DC2626; border-color: #EF4444;">
+            <i class="fa-solid fa-ban"></i> تأكيد الرفض وإشعار العميلة
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Portfolio Lightbox / Video Player Modal (للمستخدم والمشغل والأدمن) -->
+  <div id="modalPortfolioLightbox" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 620px; padding: 14px; text-align: center; background: #1C0510; border: 1.5px solid #FFAC13; color: white;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 10px; margin-bottom: 12px;">
+        <div style="text-align: right;">
+          <h3 id="lightboxTitle" style="font-size: 15px; color: #FFE4CC; margin: 0 0 2px 0;">معاينة العمل</h3>
+          <div id="lightboxSubtitle" style="font-size: 11px; color: rgba(255,255,255,0.7);">مشغل تاج العروس</div>
+        </div>
+        <button type="button" onclick="closeModal('modalPortfolioLightbox')" style="background: none; border: none; font-size: 22px; color: #FFFFFF; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+
+      <div id="lightboxMediaContainer" style="width: 100%; min-height: 240px; display: flex; align-items: center; justify-content: center; background: #0A0207; border-radius: 14px; overflow: hidden; margin-bottom: 12px;">
+        <!-- Dynamic Image or YouTube iFrame inserted here -->
+      </div>
+
+      <div id="lightboxDetails" style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; padding: 4px 6px;">
+        <span id="lightboxStatusBadge"></span>
+        <button type="button" class="btn-glow" style="padding: 5px 14px; font-size: 11.5px; border-radius: 10px;" onclick="closeModal('modalPortfolioLightbox')">إغلاق المعاينة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: SNB Bank Receipt Lightbox Zoom -->
+  <div id="modalReceiptZoom" class="modal-backdrop">
+    <div class="modal-box" style="text-align: center;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h3 style="font-size: 15px;">معاينة إثبات التحويل البنكي (SNB الأهلي)</h3>
+        <button onclick="closeModal('modalReceiptZoom')" style="background: none; border: none; font-size: 18px; cursor: pointer;">&times;</button>
+      </div>
+      <img src="assets/extracted/bank_receipt_snb.jpg" style="width: 100%; border-radius: 14px; border: 1px solid #E2CBD4;">
+    </div>
+  </div>
+
+  <!-- Modal: Multi-Workshop Switcher (Testing Mode & Admin Preview) -->
+  <div id="modalSalonSwitcher" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 580px; padding: 18px 20px; direction: rtl; text-align: right; background: #FFFFFF; border: 1.5px solid #F1D2DB; border-radius: 24px; box-shadow: 0 10px 40px rgba(73, 16, 35, 0.18);">
+      
+      <!-- Modal Header -->
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #F9E5EB; padding-bottom: 12px; margin-bottom: 14px;">
+        <div>
+          <h3 style="font-size: 16.5px; font-weight: 900; color: #2D0C1E; margin: 0 0 4px 0; display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 18px;">🏪</span>
+            <span>استعراض لوحات تحكم المشاغل (وضع الاختبار والتطوير)</span>
+          </h3>
+          <div style="font-size: 11.5px; color: var(--text-muted);">اختر المشغل لمعاينة وتجربة لوحة تحكمه وفحص عزل كافة البيانات والحجوزات والمعرض</div>
+        </div>
+        <button type="button" onclick="closeModal('modalSalonSwitcher')" style="background: none; border: none; font-size: 22px; color: #94A3B8; cursor: pointer; line-height: 1; padding: 0 4px;" aria-label="إغلاق">&times;</button>
+      </div>
+
+      <!-- Mode Info & Production Toggle Bar -->
+      <div style="background: linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%); border: 1.5px solid #FED7AA; border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <div id="switcherModeStatusText" style="font-size: 12px; font-weight: 900; color: #9A3412;">🟢 وضع الاختبار والتطوير مفعّل (متاح لجميع المشاغل)</div>
+          <div style="font-size: 10.5px; color: #7C2D12; margin-top: 2px;">في وضع الإنتاج (Production) يتم إخفاء أداة التبديل وتثبيت الصلاحيات لكل مشغل فقط.</div>
+        </div>
+        <button type="button" class="btn-glow-outline" onclick="toggleTestingMode(); closeModal('modalSalonSwitcher');" style="padding: 5px 12px; font-size: 11px; border-radius: 10px; background: white; border-color: #FDBA74; color: #9A3412; font-weight: 800; flex-shrink: 0;">
+          تبديل وضع الإنتاج 🔒
+        </button>
+      </div>
+
+      <!-- Salons List Container (Populated dynamically) -->
+      <div id="salonSwitcherList" style="max-height: 380px; overflow-y: auto; padding-left: 4px; margin-bottom: 12px;">
+      </div>
+
+      <!-- Modal Footer -->
+      <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #F9E5EB; padding-top: 10px; margin-top: 4px;">
+        <span style="font-size: 11px; color: var(--text-muted);">
+          <i class="fa-solid fa-shield-halved" style="color: var(--primary);"></i> عزل تام لكل مشغل (حجوزات، معرض، موقع، هاتف)
+        </span>
+        <button type="button" class="btn-glow-outline" onclick="closeModal('modalSalonSwitcher')" style="padding: 6px 16px; font-size: 11.5px; border-radius: 12px;">
+          إغلاق النافذة
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="js/state.js"></script>
+  <script src="js/offers-marketplace.js"></script>
+  <script src="js/mobile-ui.js"></script>
+  <script src="js/dashboards-ui.js"></script>
+</body>
+</html>

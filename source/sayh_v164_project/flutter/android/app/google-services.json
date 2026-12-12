@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "444274140831",
+    "project_id": "sayh-18e07",
+    "storage_bucket": "sayh-18e07.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:444274140831:android:9eddfa6f8c295a1fe2e4aa",
+        "android_client_info": {
+          "package_name": "com.sayh.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqjPRxFEER6bnMOuExPWX2IWVPnJAav6M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

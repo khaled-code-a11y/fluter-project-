@@ -1,0 +1,20 @@
+[
+  {
+    "file": "sayh_booking_chime.wav",
+    "bytes": 119114,
+    "duration_seconds": 1.35,
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width_bytes": 2,
+    "sha256": "04602493d6772d887c68820b96d0d87ccb3e86e8a047f0a386d73564e497fcc2"
+  },
+  {
+    "file": "sayh_offers_elegant_alert_short_v6.wav",
+    "bytes": 104120,
+    "duration_seconds": 1.18,
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width_bytes": 2,
+    "sha256": "8b2b8780fbf2d2bb7f87f4ab446876ca86e9b8d343505713b7260be2d6e13b60"
+  }
+]

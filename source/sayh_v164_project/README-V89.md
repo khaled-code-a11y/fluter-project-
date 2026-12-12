@@ -1,0 +1,7 @@
+# SAYH V89 — safe gift projection queries
+
+- Changed Firestore rules to **allow `get` only** for a verified current recipient and matching revision, while explicitly denying **`list`** on `giftRecipientViews/{uid}/items`. Firestore security rules are not query filters: broad client list queries cannot be relied on to discard stale projections. Individual document reads use an authoritative `get()` rule check, which may incur extra Firestore reads/cost. The client should fetch a known booking ID using the `recipientGiftView` callable, which independently validates ownership and allowlists fields. A future server-validated paginated listing endpoint is needed if an inbox list is required.
+- Fixed Flutter `GiftApiV67.recipientView` to accept the server-returned safe `revision` field. Previously the client rejected otherwise valid responses containing revision.
+- Added five local contract tests and `emulator-gift-query-v89.test.cjs` to verify actual get/list/ownership behavior on a **loopback-only demo** Firestore Emulator.
+- Run emulator scenario after starting emulator: `GCLOUD_PROJECT=demo-sayh-offline FIRESTORE_EMULATOR_HOST=127.0.0.1:8088 node emulator-gift-query-v89.test.cjs`.
+- **Not executed**: Firebase Emulator tests, Flutter tests, deployed Firebase rules. Do not deploy the isolated deny-by-default rules as the full app ruleset; merge with and review all other feature policies first.

@@ -1,0 +1,806 @@
+/* SAYH Premium Offers Marketplace Stylesheet
+ * Aligned with SAYH Brand Tokens (Plum #3A1C35 / #5E3356, Amber-Orange #FF4900 / #FFAC13, Gold #F5B041, Rose Glass)
+ */
+
+.sayh-offers-shell {
+  direction: rtl;
+  padding: 10px 14px 26px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: sayhFadeSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sayhFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sayhBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sayhShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* 1. HERO SECTION */
+.sayh-offers-hero {
+  position: relative;
+  border-radius: 22px;
+  padding: 18px 16px 16px 16px;
+  color: #FFFFFF;
+  background: radial-gradient(circle at 12% 15%, rgba(255, 172, 19, 0.28) 0%, transparent 48%),
+              radial-gradient(circle at 90% 85%, rgba(216, 27, 96, 0.35) 0%, transparent 50%),
+              linear-gradient(140deg, #3A1C35 0%, #5D253B 58%, #280B19 100%);
+  box-shadow: 0 14px 30px rgba(58, 28, 53, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.sayh-offers-hero::after {
+  content: "";
+  position: absolute;
+  top: -40px;
+  left: -40px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 176, 65, 0.22) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.sayh-hero-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sayh-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 224, 130, 0.38);
+  color: #FFE082;
+  backdrop-filter: blur(8px);
+}
+
+.sayh-hero-city-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.sayh-hero-city-pill:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.sayh-hero-city-pill:active {
+  transform: scale(0.96);
+}
+
+.sayh-hero-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  color: #FFFFFF;
+}
+
+.sayh-hero-subtitle {
+  margin: 5px 0 14px 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(255, 240, 246, 0.86);
+  max-width: 92%;
+}
+
+/* Hero Featured Spotlight Card */
+.sayh-hero-spotlight {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 224, 130, 0.34);
+  border-radius: 16px;
+  padding: 10px;
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+}
+
+.sayh-hero-spotlight:hover {
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-2px);
+}
+
+.sayh-hero-spotlight:active {
+  transform: scale(0.985);
+}
+
+.sayh-hero-spotlight-img-wrap {
+  position: relative;
+  width: 92px;
+  min-height: 92px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sayh-hero-spotlight-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sayh-hero-spotlight-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sayh-hero-spotlight-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #3A1C35;
+  background: var(--gold-gradient);
+  padding: 2px 8px;
+  border-radius: 999px;
+  align-self: flex-start;
+  margin-bottom: 4px;
+}
+
+.sayh-hero-spotlight-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sayh-hero-spotlight-meta {
+  font-size: 10.5px;
+  color: rgba(255, 232, 241, 0.84);
+  margin-top: 2px;
+}
+
+.sayh-hero-spotlight-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sayh-hero-cta {
+  border: none;
+  border-radius: 11px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #FFFFFF;
+  background: var(--primary-gradient);
+  box-shadow: 0 4px 12px rgba(255, 73, 0, 0.42);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.sayh-hero-cta:hover {
+  box-shadow: 0 6px 16px rgba(255, 73, 0, 0.56);
+}
+
+.sayh-hero-cta:active {
+  transform: scale(0.95);
+}
+
+/* 2. CATEGORIES & FILTERS */
+.sayh-offers-filters-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sayh-offers-cats {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 2px 4px 2px;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.sayh-offers-cats::-webkit-scrollbar {
+  display: none;
+}
+
+.sayh-cat-pill {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  border: 1.5px solid #F3CBD9;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text-heading);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sayh-cat-pill:hover {
+  border-color: var(--primary-orange-alt);
+  transform: translateY(-1px);
+}
+
+.sayh-cat-pill.active {
+  background: var(--primary-gradient);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(255, 73, 0, 0.28);
+}
+
+.sayh-filter-bar {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 7px;
+  align-items: center;
+}
+
+.sayh-search-box {
+  position: relative;
+}
+
+.sayh-search-box input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1.5px solid #F3CBD9;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 12px;
+  padding: 7px 30px 7px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-heading);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sayh-search-box input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(255, 73, 0, 0.12);
+}
+
+.sayh-search-box i {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--primary);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+
+.sayh-select-pill {
+  border: 1.5px solid #F3CBD9;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--text-heading);
+  border-radius: 12px;
+  padding: 7px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  outline: none;
+  cursor: pointer;
+}
+
+/* 3. SECTION HEADERS */
+.sayh-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sayh-section-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--text-heading);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sayh-section-count {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #F3CBD9;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+/* 4. FEATURED OFFERS CAROUSEL */
+.sayh-featured-track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 2px 8px 2px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.sayh-featured-track::-webkit-scrollbar {
+  display: none;
+}
+
+.sayh-featured-card {
+  flex: 0 0 86%;
+  max-width: 310px;
+  scroll-snap-align: start;
+  background: #FFFFFF;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1.5px solid rgba(245, 176, 65, 0.55);
+  box-shadow: 0 10px 24px rgba(73, 16, 35, 0.1);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.sayh-featured-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(73, 16, 35, 0.16);
+}
+
+.sayh-featured-card:active {
+  transform: scale(0.985);
+}
+
+.sayh-featured-media {
+  position: relative;
+  height: 152px;
+  overflow: hidden;
+  background: #3A1C35;
+}
+
+.sayh-featured-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sayh-featured-card:hover .sayh-featured-media img {
+  transform: scale(1.05);
+}
+
+.sayh-media-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(25, 8, 18, 0.12) 0%, rgba(25, 8, 18, 0.72) 100%);
+}
+
+.sayh-discount-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: var(--primary-gradient);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(255, 73, 0, 0.4);
+  animation: sayhBadgePop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sayh-featured-crown {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(38, 10, 24, 0.78);
+  color: #FFE082;
+  border: 1px solid rgba(255, 224, 130, 0.45);
+  backdrop-filter: blur(8px);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+
+.sayh-media-salon-strip {
+  position: absolute;
+  bottom: 9px;
+  right: 10px;
+  left: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: #FFFFFF;
+}
+
+.sayh-salon-chip {
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.sayh-expiry-chip {
+  font-size: 9.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #FFF8FA;
+  white-space: nowrap;
+}
+
+.sayh-featured-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sayh-offer-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--text-heading);
+  line-height: 1.3;
+}
+
+.sayh-offer-desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-body);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sayh-service-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sayh-service-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #72082B;
+  background: #FFF0F5;
+  border: 1px solid #F7C9DA;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.sayh-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px dashed #F3D4DF;
+}
+
+.sayh-price-block {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sayh-price-now {
+  font-size: 15.5px;
+  font-weight: 900;
+  color: var(--primary);
+}
+
+.sayh-price-old {
+  font-size: 11px;
+  text-decoration: line-through;
+  color: #94A3B8;
+  font-weight: 700;
+}
+
+.sayh-book-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 7px 13px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  background: var(--primary-gradient);
+  box-shadow: 0 4px 12px rgba(255, 73, 0, 0.28);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.sayh-book-btn:hover {
+  box-shadow: 0 6px 16px rgba(255, 73, 0, 0.42);
+}
+
+.sayh-book-btn:active {
+  transform: scale(0.95);
+}
+
+/* 5. VARIED BENTO / EDITORIAL OFFERS GRID */
+.sayh-offers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sayh-offer-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid #F7CEDD;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(73, 16, 35, 0.08);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.sayh-offer-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(73, 16, 35, 0.13);
+}
+
+.sayh-offer-card:active {
+  transform: scale(0.985);
+}
+
+.sayh-offer-card.is-wide {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 118px 1fr;
+}
+
+.sayh-offer-card.is-wide .sayh-offer-card-media {
+  height: 100%;
+  min-height: 126px;
+}
+
+.sayh-offer-card-media {
+  position: relative;
+  height: 110px;
+  overflow: hidden;
+  background: #3A1C35;
+}
+
+.sayh-offer-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sayh-offer-card-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  flex: 1;
+}
+
+.sayh-offer-card-salon {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sayh-offer-card-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--text-heading);
+  line-height: 1.3;
+}
+
+.sayh-offer-card-expiry {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #059669;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 340px) {
+  .sayh-offers-grid {
+    grid-template-columns: 1fr;
+  }
+  .sayh-offer-card.is-wide {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 6. SKELETON, EMPTY, AND ERROR STATES */
+.sayh-offer-skeleton {
+  height: 138px;
+  border-radius: 18px;
+  background: linear-gradient(90deg, #F8E3EC 25%, #FFF4F8 50%, #F8E3EC 75%);
+  background-size: 200% 100%;
+  animation: sayhShimmer 1.35s infinite linear;
+}
+
+.sayh-offers-state-card {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px dashed #F1BDD0;
+  border-radius: 20px;
+  padding: 26px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 7. OFFER DETAILS SHEET / PAGE */
+.sayh-offer-detail-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(32, 8, 22, 0.62);
+  backdrop-filter: blur(5px);
+  z-index: 9500;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  animation: sayhFadeSlideUp 0.22s ease both;
+}
+
+@media (min-width: 640px) {
+  .sayh-offer-detail-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+}
+
+.sayh-offer-detail-sheet {
+  direction: rtl;
+  width: 100%;
+  max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #FFF9FB;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -10px 40px rgba(32, 8, 22, 0.35);
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 640px) {
+  .sayh-offer-detail-sheet {
+    border-radius: 24px;
+  }
+}
+
+.sayh-detail-hero {
+  position: relative;
+  height: 200px;
+  background: #3A1C35;
+  flex-shrink: 0;
+}
+
+.sayh-detail-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sayh-detail-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(32, 8, 22, 0.68);
+  color: #FFFFFF;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(8px);
+}
+
+.sayh-detail-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sayh-savings-box {
+  background: linear-gradient(135deg, #FFF7ED 0%, #FFFBEB 100%);
+  border: 1.5px solid #FCD34D;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.sayh-terms-box {
+  background: #FFFFFF;
+  border: 1px solid #F3D4DF;
+  border-radius: 14px;
+  padding: 11px 12px;
+  font-size: 11.5px;
+  color: var(--text-body);
+  line-height: 1.6;
+}

@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=__dirname;
+const script=fs.readFileSync(path.join(root,'emulator-run-v80.sh'),'utf8');
+const suite=fs.readFileSync(path.join(root,'emulator-recipient-reassignment-v80.test.cjs'),'utf8');
+test('runner pins demo project and only Firestore emulator',()=>{assert.match(script,/demo-sayh-offline/);assert.match(script,/--only firestore/);assert.match(script,/unset GOOGLE_APPLICATION_CREDENTIALS/)});
+test('runner includes existing security and gift view tests',()=>{assert.match(script,/emulator-security\.test\.cjs/);assert.match(script,/emulator-gift-views\.test\.cjs/)});
+test('emulator test refuses non-loopback hosts and non-demo project',()=>{assert.match(suite,/127\\\.0\\\.0\\\.1/);assert.match(suite,/Demo project required/)});
+test('emulator test uses atomic commit for reassignment',()=>{assert.match(suite,/documents:commit/);assert.match(suite,/delete:name\(oldPath\)/);assert.match(suite,/recipientUid:fresh/)});
+test('emulator test verifies old owner revocation and client write denial',()=>{assert.match(suite,/old recipient view removed/);assert.match(suite,/cannot forge revision/)});

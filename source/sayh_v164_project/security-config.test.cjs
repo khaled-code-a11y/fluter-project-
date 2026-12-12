@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
+const rules=fs.readFileSync(__dirname+'/firestore.rules','utf8');
+const config=JSON.parse(fs.readFileSync(__dirname+'/firebase.json','utf8'));
+const rc=JSON.parse(fs.readFileSync(__dirname+'/.firebaserc','utf8'));
+test('isolated rules explicitly deny token reads/writes',()=>assert.match(rules,/match \/privateDeviceTokens\/\{uid\}[\s\S]*?allow read, write: if false/));
+test('isolated rules explicitly deny outbox reads/writes',()=>assert.match(rules,/match \/salons\/\{salonId\}\/notificationOutbox\/\{eventId\}[\s\S]*?allow read, write: if false/));
+test('all other documents denied in isolated test',()=>assert.match(rules,/match \/\{document=\*\*\}[\s\S]*?allow read, write: if false/));
+test('emulator configured on loopback',()=>assert.equal(config.emulators.firestore.host,'127.0.0.1'));
+test('demo project only',()=>assert.match(rc.projects.default,/^demo-/));
+test('emulator integration test has loopback and demo guards',()=>{const t=fs.readFileSync(__dirname+'/emulator-security.test.cjs','utf8');assert.match(t,/Refusing non-loopback/);assert.match(t,/Refusing non-demo/)});

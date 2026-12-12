@@ -1,0 +1,10 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const s = fs.readFileSync('flutter/lib/salon_gift_recovery_screen_v105.dart', 'utf8');
+test('retry is explicitly user initiated', () => assert.match(s, /OutlinedButton\([\s\S]*?child: const Text\('إعادة المحاولة'\)/));
+test('retry always checks fresh manager role', () => assert.match(s, /onPressed: \(\) async \{[\s\S]*?if \(!await _checkRoleFresh\(\) \|\| !mounted \|\| !_sessionValid \|\|[\s\S]*?\) return;[\s\S]*?await _inspect\(\)/));
+test('failed inspection clears stale authorization and exposes generic message', () => assert.match(s, /_roleValid = false;\s*_invalidateSession\(\);[\s\S]*?_error = 'تعذر إكمال الفحص/));
+test('retry is not automatically scheduled', () => assert.doesNotMatch(s, /Timer\.periodic|Future\.delayed\([^)]*\)[\s\S]*?_inspect\(/));
+test('blank booking id is rejected before calling API', () => assert.match(s, /if \(bookingId\.isEmpty\) \{[\s\S]*?return;[\s\S]*?final generation/));
+test('changing booking id hides retry and previous result', () => assert.match(s, /onChanged: \(_\) \{[\s\S]*?_retryAvailable = false/));

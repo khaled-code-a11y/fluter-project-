@@ -1,0 +1,22 @@
+[
+  {
+    "id": "n_op_1797028872830_411",
+    "recipientRole": "operator",
+    "recipientSalonId": "taj_al_aroos",
+    "bookingId": "#SAYH4588",
+    "bookingCode": "#SAYH4588",
+    "turnNumber": 1,
+    "salonName": "تاج العروس",
+    "offerId": null,
+    "offerTitle": null,
+    "customerName": "سارة العتيبي",
+    "bookingStatus": "pending",
+    "targetTab": "bookings",
+    "title": "حجز جديد وارد 🔔",
+    "text": "لديك حجز جديد من سارة العتيبي! رقم الحجز (#SAYH4588)، رقم الدور (#1) • السعر: 550 ريال.",
+    "time": "الآن",
+    "timestamp": 1797028872830,
+    "read": true,
+    "type": "booking_new"
+  }
+]

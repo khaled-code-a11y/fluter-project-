@@ -1,0 +1,10 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const api=fs.readFileSync('flutter/lib/gift_api_v67.dart','utf8');
+const flow=fs.readFileSync('flutter/lib/gift_flow_v67.dart','utf8');
+test('V67 server operations are separate by role',()=>{for(const name of ['recipientGiftView','recipientGiftAction','senderGiftBankDetails','senderMarkGiftTransferred'])assert.ok(api.includes(name));});
+test('V67 rejects unexpected recipient response keys',()=>assert.ok(api.includes('result.keys.any((key) => !allowed.contains(key))')));
+test('V67 does not write to Firestore directly',()=>assert.ok(!/FirebaseFirestore|\.collection\(/.test(api+flow)));
+test('V67 handles loading and retry',()=>{assert.ok(flow.includes('CircularProgressIndicator'));assert.ok(flow.includes('إعادة المحاولة'));});
+test('V67 sender and recipient use distinct routes',()=>{assert.ok(flow.includes('class SenderTransferFlowV67'));assert.ok(flow.includes('class RecipientGiftFlowV67'));});

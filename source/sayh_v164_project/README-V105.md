@@ -1,0 +1,5 @@
+# SAYH V105 — Manager gift diagnostic screen
+
+Adds `flutter/lib/salon_gift_recovery_screen_v105.dart`, a read-only manager-only **integration component** for V104 `salonGiftRecoveryStatus`. The manager manually enters a known booking ID; the backend validates the current manager against both the gift and salon and requires App Check. Displays only workflow status and revision, with generic errors and no recipient, sender, bank or payment data. Async stale responses are ignored and changing the input clears the old result. The Firebase callable is allowlisted in the existing Flutter transport and a strict response parser is added to GiftApiV67.
+
+**Integration still required:** the host app must mount this screen only behind manager navigation and must not expose it in receptionist navigation. UI gating is not a security boundary: the server enforces permissions. The current Flutter folder is a prototype, not a full runnable Flutter app. Static Node tests do not establish Dart compilation, device behavior or Firebase Emulator authorization. No deployment.

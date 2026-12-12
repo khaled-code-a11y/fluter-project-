@@ -1,0 +1,676 @@
+TAP version 13
+# Subtest: dry run counts without writes
+ok 1 - dry run counts without writes
+  ---
+  duration_ms: 2.292345
+  type: 'test'
+  ...
+# Subtest: write mode backfills and is idempotent
+ok 2 - write mode backfills and is idempotent
+  ---
+  duration_ms: 0.869357
+  type: 'test'
+  ...
+# Subtest: paginates without skipping
+ok 3 - paginates without skipping
+  ---
+  duration_ms: 4.309392
+  type: 'test'
+  ...
+# Subtest: maxPages limits scans and reports truncation
+ok 4 - maxPages limits scans and reports truncation
+  ---
+  duration_ms: 1.336322
+  type: 'test'
+  ...
+# Subtest: terminal statuses get null due
+ok 5 - terminal statuses get null due
+  ---
+  duration_ms: 4.387086
+  type: 'test'
+  ...
+# Subtest: sending status uses leaseUntil
+ok 6 - sending status uses leaseUntil
+  ---
+  duration_ms: 0.903131
+  type: 'test'
+  ...
+# Subtest: pending nextAttemptAt is preferred
+ok 7 - pending nextAttemptAt is preferred
+  ---
+  duration_ms: 0.271317
+  type: 'test'
+  ...
+# Subtest: malformed timestamp skipped
+ok 8 - malformed timestamp skipped
+  ---
+  duration_ms: 0.169234
+  type: 'test'
+  ...
+# Subtest: tenant mismatch skipped
+ok 9 - tenant mismatch skipped
+  ---
+  duration_ms: 3.205332
+  type: 'test'
+  ...
+# Subtest: malformed path skipped
+ok 10 - malformed path skipped
+  ---
+  duration_ms: 0.673252
+  type: 'test'
+  ...
+# Subtest: unchanged record skipped
+ok 11 - unchanged record skipped
+  ---
+  duration_ms: 2.692262
+  type: 'test'
+  ...
+# Subtest: invalid configuration rejected
+ok 12 - invalid configuration rejected
+  ---
+  duration_ms: 2.146559
+  type: 'test'
+  ...
+# Subtest: transaction recomputes fresh document, not stale scan
+ok 13 - transaction recomputes fresh document, not stale scan
+  ---
+  duration_ms: 0.400579
+  type: 'test'
+  ...
+# Subtest: two simultaneous workers: one claim only
+ok 14 - two simultaneous workers: one claim only
+  ---
+  duration_ms: 6.983869
+  type: 'test'
+  ...
+# Subtest: two simultaneous dispatchers: exactly one send while lease active
+ok 15 - two simultaneous dispatchers: exactly one send while lease active
+  ---
+  duration_ms: 10.19284
+  type: 'test'
+  ...
+# Subtest: retry after transient failure then success
+ok 16 - retry after transient failure then success
+  ---
+  duration_ms: 2.05981
+  type: 'test'
+  ...
+# Subtest: permanent invalid device token is not retried
+ok 17 - permanent invalid device token is not retried
+  ---
+  duration_ms: 0.742838
+  type: 'test'
+  ...
+# Subtest: old worker result cannot overwrite newer claim
+ok 18 - old worker result cannot overwrite newer claim
+  ---
+  duration_ms: 1.011056
+  type: 'test'
+  ...
+# Subtest: reject outbox event whose identity differs from path
+ok 19 - reject outbox event whose identity differs from path
+  ---
+  duration_ms: 1.111393
+  type: 'test'
+  ...
+# Subtest: invalid event path is rejected
+ok 20 - invalid event path is rejected
+  ---
+  duration_ms: 0.468372
+  type: 'test'
+  ...
+# Subtest: notification payload contains no private bank/contact fields
+ok 21 - notification payload contains no private bank/contact fields
+  ---
+  duration_ms: 1.31093
+  type: 'test'
+  ...
+# Subtest: claim sets epoch 1
+ok 22 - claim sets epoch 1
+  ---
+  duration_ms: 2.808581
+  type: 'test'
+  ...
+# Subtest: reclaim increases epoch even with same worker ID
+ok 23 - reclaim increases epoch even with same worker ID
+  ---
+  duration_ms: 1.297139
+  type: 'test'
+  ...
+# Subtest: old epoch cannot settle after reclaim
+ok 24 - old epoch cannot settle after reclaim
+  ---
+  duration_ms: 4.576231
+  type: 'test'
+  ...
+# Subtest: correct epoch can settle
+ok 25 - correct epoch can settle
+  ---
+  duration_ms: 0.321496
+  type: 'test'
+  ...
+# Subtest: expired epoch cannot settle
+ok 26 - expired epoch cannot settle
+  ---
+  duration_ms: 0.426099
+  type: 'test'
+  ...
+# Subtest: other worker cannot settle
+ok 27 - other worker cannot settle
+  ---
+  duration_ms: 0.331441
+  type: 'test'
+  ...
+# Subtest: reject malformed result
+ok 28 - reject malformed result
+  ---
+  duration_ms: 0.322381
+  type: 'test'
+  ...
+# Subtest: store claim and settle
+ok 29 - store claim and settle
+  ---
+  duration_ms: 1.40824
+  type: 'test'
+  ...
+# Subtest: store refuses mismatched identity
+ok 30 - store refuses mismatched identity
+  ---
+  duration_ms: 1.226431
+  type: 'test'
+  ...
+# Subtest: store refuses invalid path
+ok 31 - store refuses invalid path
+  ---
+  duration_ms: 0.855678
+  type: 'test'
+  ...
+# Subtest: dispatch sends sanitized notification
+ok 32 - dispatch sends sanitized notification
+  ---
+  duration_ms: 1.523157
+  type: 'test'
+  ...
+# Subtest: dispatch handles missing token
+ok 33 - dispatch handles missing token
+  ---
+  duration_ms: 0.556549
+  type: 'test'
+  ...
+# Subtest: dispatch does not overwrite newer claim after slow send
+ok 34 - dispatch does not overwrite newer claim after slow send
+  ---
+  duration_ms: 0.733992
+  type: 'test'
+  ...
+# Subtest: complete approval and transfer flow
+ok 35 - complete approval and transfer flow
+  ---
+  duration_ms: 2.514706
+  type: 'test'
+  ...
+# Subtest: unauthorized role rejected
+ok 36 - unauthorized role rejected
+  ---
+  duration_ms: 0.238323
+  type: 'test'
+  ...
+# Subtest: recipient cannot see bank details
+ok 37 - recipient cannot see bank details
+  ---
+  duration_ms: 0.553566
+  type: 'test'
+  ...
+# Subtest: bank hidden before all approvals
+ok 38 - bank hidden before all approvals
+  ---
+  duration_ms: 0.24509
+  type: 'test'
+  ...
+# Subtest: declined gift cannot be confirmed
+ok 39 - declined gift cannot be confirmed
+  ---
+  duration_ms: 0.390325
+  type: 'test'
+  ...
+# Subtest: reschedule requires new approval workflow
+ok 40 - reschedule requires new approval workflow
+  ---
+  duration_ms: 0.211382
+  type: 'test'
+  ...
+# Subtest: cannot report transfer twice
+ok 41 - cannot report transfer twice
+  ---
+  duration_ms: 5.243827
+  type: 'test'
+  ...
+# Subtest: invalid bank data rejected
+ok 42 - invalid bank data rejected
+  ---
+  duration_ms: 0.361206
+  type: 'test'
+  ...
+# Subtest: authorized salon preapproval is atomic and audited
+ok 43 - authorized salon preapproval is atomic and audited
+  ---
+  duration_ms: 1.754759
+  type: 'test'
+  ...
+# Subtest: unauthenticated actor rejected
+ok 44 - unauthenticated actor rejected
+  ---
+  duration_ms: 0.513745
+  type: 'test'
+  ...
+# Subtest: wrong actor rejected
+ok 45 - wrong actor rejected
+  ---
+  duration_ms: 0.229743
+  type: 'test'
+  ...
+# Subtest: stale revision rejected
+ok 46 - stale revision rejected
+  ---
+  duration_ms: 0.148302
+  type: 'test'
+  ...
+# Subtest: bank withheld before approvals
+ok 47 - bank withheld before approvals
+  ---
+  duration_ms: 1.475684
+  type: 'test'
+  ...
+# Subtest: bank withheld from recipient even after approvals
+ok 48 - bank withheld from recipient even after approvals
+  ---
+  duration_ms: 0.293527
+  type: 'test'
+  ...
+# Subtest: sender receives restricted bank view after approvals
+ok 49 - sender receives restricted bank view after approvals
+  ---
+  duration_ms: 1.044111
+  type: 'test'
+  ...
+# Subtest: replayed action rejected after first commit
+ok 50 - replayed action rejected after first commit
+  ---
+  duration_ms: 0.374352
+  type: 'test'
+  ...
+# Subtest: invalid document path rejected
+ok 51 - invalid document path rejected
+  ---
+  duration_ms: 0.370923
+  type: 'test'
+  ...
+# Subtest: publishes sanitized view
+ok 52 - publishes sanitized view
+  ---
+  duration_ms: 2.336433
+  type: 'test'
+  ...
+# Subtest: rejects recipient mismatch
+ok 53 - rejects recipient mismatch
+  ---
+  duration_ms: 1.186689
+  type: 'test'
+  ...
+# Subtest: reassignment revokes prior view
+ok 54 - reassignment revokes prior view
+  ---
+  duration_ms: 0.425191
+  type: 'test'
+  ...
+# Subtest: older revision cannot overwrite newer view
+ok 55 - older revision cannot overwrite newer view
+  ---
+  duration_ms: 0.319652
+  type: 'test'
+  ...
+# Subtest: revokes view
+ok 56 - revokes view
+  ---
+  duration_ms: 0.436493
+  type: 'test'
+  ...
+# Subtest: revoke absent is safe
+ok 57 - revoke absent is safe
+  ---
+  duration_ms: 0.173409
+  type: 'test'
+  ...
+# Subtest: invalid old recipient id rejected
+ok 58 - invalid old recipient id rejected
+  ---
+  duration_ms: 0.215442
+  type: 'test'
+  ...
+# Subtest: invalid revision rejected
+ok 59 - invalid revision rejected
+  ---
+  duration_ms: 0.145671
+  type: 'test'
+  ...
+# Subtest: fails closed without Admin transaction
+ok 60 - fails closed without Admin transaction
+  ---
+  duration_ms: 0.273337
+  type: 'test'
+  ...
+# Subtest: recipient sees sender and appointment
+ok 61 - recipient sees sender and appointment
+  ---
+  duration_ms: 2.368905
+  type: 'test'
+  ...
+# Subtest: projection excludes sensitive fields recursively
+ok 62 - projection excludes sensitive fields recursively
+  ---
+  duration_ms: 0.51385
+  type: 'test'
+  ...
+# Subtest: unknown booking fields do not leak
+ok 63 - unknown booking fields do not leak
+  ---
+  duration_ms: 0.304218
+  type: 'test'
+  ...
+# Subtest: unknown gift fields do not leak
+ok 64 - unknown gift fields do not leak
+  ---
+  duration_ms: 0.226824
+  type: 'test'
+  ...
+# Subtest: reject other recipient
+ok 65 - reject other recipient
+  ---
+  duration_ms: 0.4564
+  type: 'test'
+  ...
+# Subtest: reject booking mismatch
+ok 66 - reject booking mismatch
+  ---
+  duration_ms: 1.72508
+  type: 'test'
+  ...
+# Subtest: reject salon mismatch
+ok 67 - reject salon mismatch
+  ---
+  duration_ms: 0.354299
+  type: 'test'
+  ...
+# Subtest: reject unsupported status
+ok 68 - reject unsupported status
+  ---
+  duration_ms: 0.178002
+  type: 'test'
+  ...
+# Subtest: reject malformed service names
+ok 69 - reject malformed service names
+  ---
+  duration_ms: 0.651453
+  type: 'test'
+  ...
+# Subtest: reject unsafe path identifiers
+ok 70 - reject unsafe path identifiers
+  ---
+  duration_ms: 0.631801
+  type: 'test'
+  ...
+# Subtest: valid recipient view path
+ok 71 - valid recipient view path
+  ---
+  duration_ms: 0.272136
+  type: 'test'
+  ...
+# Subtest: output uses fixed field allowlist
+ok 72 - output uses fixed field allowlist
+  ---
+  duration_ms: 1.206047
+  type: 'test'
+  ...
+# Subtest: new pending event is due immediately
+ok 73 - new pending event is due immediately
+  ---
+  duration_ms: 1.302628
+  type: 'test'
+  ...
+# Subtest: future retry is not scanned even if many future events precede it
+ok 74 - future retry is not scanned even if many future events precede it
+  ---
+  duration_ms: 5.537632
+  type: 'test'
+  ...
+# Subtest: expired sending lease is due, active lease excluded
+ok 75 - expired sending lease is due, active lease excluded
+  ---
+  duration_ms: 0.40732
+  type: 'test'
+  ...
+# Subtest: terminal events have null due date
+ok 76 - terminal events have null due date
+  ---
+  duration_ms: 0.133242
+  type: 'test'
+  ...
+# Subtest: claim updates due date to lease deadline
+ok 77 - claim updates due date to lease deadline
+  ---
+  duration_ms: 0.261
+  type: 'test'
+  ...
+# Subtest: settle failure sets due date to retry timestamp
+ok 78 - settle failure sets due date to retry timestamp
+  ---
+  duration_ms: 0.210667
+  type: 'test'
+  ...
+# Subtest: settle success clears due date
+ok 79 - settle success clears due date
+  ---
+  duration_ms: 0.239359
+  type: 'test'
+  ...
+# Subtest: reject unrelated paths and inconsistent due dates
+ok 80 - reject unrelated paths and inconsistent due dates
+  ---
+  duration_ms: 0.222953
+  type: 'test'
+  ...
+# Subtest: worker failure isolated
+ok 81 - worker failure isolated
+  ---
+  duration_ms: 0.438668
+  type: 'test'
+  ...
+# Subtest: bounded batch signals truncation
+ok 82 - bounded batch signals truncation
+  ---
+  duration_ms: 0.548744
+  type: 'test'
+  ...
+# Subtest: invalid inputs rejected
+ok 83 - invalid inputs rejected
+  ---
+  duration_ms: 1.435879
+  type: 'test'
+  ...
+# Subtest: worker and trigger integrate using validated outbox path
+ok 84 - worker and trigger integrate using validated outbox path
+  ---
+  duration_ms: 10.925431
+  type: 'test'
+  ...
+# Subtest: trigger uses stable id for duplicate delivery
+ok 85 - trigger uses stable id for duplicate delivery
+  ---
+  duration_ms: 0.475899
+  type: 'test'
+  ...
+# Subtest: trigger refuses invalid event path and missing event id
+ok 86 - trigger refuses invalid event path and missing event id
+  ---
+  duration_ms: 0.538536
+  type: 'test'
+  ...
+# Subtest: scheduler and trigger share exact tenant path contract
+ok 87 - scheduler and trigger share exact tenant path contract
+  ---
+  duration_ms: 2.189532
+  type: 'test'
+  ...
+# Subtest: emulator readiness probe never claims tests were run
+ok 88 - emulator readiness probe never claims tests were run
+  ---
+  duration_ms: 218.456384
+  type: 'test'
+  ...
+# Subtest: worker refuses missing privileged dependencies
+ok 89 - worker refuses missing privileged dependencies
+  ---
+  duration_ms: 0.347377
+  type: 'test'
+  ...
+# Subtest: processes pending and expired leases, skips future and active
+ok 90 - processes pending and expired leases, skips future and active
+  ---
+  duration_ms: 128.987121
+  type: 'test'
+  ...
+# Subtest: paginates without repeating records
+ok 91 - paginates without repeating records
+  ---
+  duration_ms: 1.154112
+  type: 'test'
+  ...
+# Subtest: limits dispatch work and reports truncation
+ok 92 - limits dispatch work and reports truncation
+  ---
+  duration_ms: 0.617823
+  type: 'test'
+  ...
+# Subtest: limits scan pages and reports truncation
+ok 93 - limits scan pages and reports truncation
+  ---
+  duration_ms: 0.666325
+  type: 'test'
+  ...
+# Subtest: rejects unrelated collection group documents
+ok 94 - rejects unrelated collection group documents
+  ---
+  duration_ms: 0.900513
+  type: 'test'
+  ...
+# Subtest: isolates one worker failure and continues
+ok 95 - isolates one worker failure and continues
+  ---
+  duration_ms: 0.76546
+  type: 'test'
+  ...
+# Subtest: invalid scheduler inputs rejected
+ok 96 - invalid scheduler inputs rejected
+  ---
+  duration_ms: 1.280541
+  type: 'test'
+  ...
+# Subtest: invalid clock rejected
+ok 97 - invalid clock rejected
+  ---
+  duration_ms: 0.674202
+  type: 'test'
+  ...
+# Subtest: worker ids differ per dispatch
+ok 98 - worker ids differ per dispatch
+  ---
+  duration_ms: 1.353481
+  type: 'test'
+  ...
+# Subtest: isolated rules explicitly deny token reads/writes
+ok 99 - isolated rules explicitly deny token reads/writes
+  ---
+  duration_ms: 1.655409
+  type: 'test'
+  ...
+# Subtest: isolated rules explicitly deny outbox reads/writes
+ok 100 - isolated rules explicitly deny outbox reads/writes
+  ---
+  duration_ms: 0.352924
+  type: 'test'
+  ...
+# Subtest: all other documents denied in isolated test
+ok 101 - all other documents denied in isolated test
+  ---
+  duration_ms: 0.512453
+  type: 'test'
+  ...
+# Subtest: emulator configured on loopback
+ok 102 - emulator configured on loopback
+  ---
+  duration_ms: 0.217153
+  type: 'test'
+  ...
+# Subtest: demo project only
+ok 103 - demo project only
+  ---
+  duration_ms: 0.270514
+  type: 'test'
+  ...
+# Subtest: emulator integration test has loopback and demo guards
+ok 104 - emulator integration test has loopback and demo guards
+  ---
+  duration_ms: 0.366453
+  type: 'test'
+  ...
+# Subtest: worker sends only generic notification with private token lookup
+ok 105 - worker sends only generic notification with private token lookup
+  ---
+  duration_ms: 4.446643
+  type: 'test'
+  ...
+# Subtest: missing token fails permanently without sending
+ok 106 - missing token fails permanently without sending
+  ---
+  duration_ms: 2.11395
+  type: 'test'
+  ...
+# Subtest: duplicate trigger after success does not send again
+ok 107 - duplicate trigger after success does not send again
+  ---
+  duration_ms: 9.448204
+  type: 'test'
+  ...
+# Subtest: reject invalid event path before db access
+ok 108 - reject invalid event path before db access
+  ---
+  duration_ms: 0.918633
+  type: 'test'
+  ...
+# Subtest: reject invalid worker identity
+ok 109 - reject invalid worker identity
+  ---
+  duration_ms: 0.182015
+  type: 'test'
+  ...
+# Subtest: reject missing trigger identity
+ok 110 - reject missing trigger identity
+  ---
+  duration_ms: 0.290712
+  type: 'test'
+  ...
+# Subtest: reject invalid server dependencies
+ok 111 - reject invalid server dependencies
+  ---
+  duration_ms: 0.155376
+  type: 'test'
+  ...
+1..111
+# tests 111
+# suites 0
+# pass 111
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 672.607265

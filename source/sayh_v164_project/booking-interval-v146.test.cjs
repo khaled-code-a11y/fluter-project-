@@ -1,0 +1,13 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const {validateEmployeeSchedule:v}=require('./functions/booking-interval-v146.cjs');
+const base={start:1000000000000,durationMinutes:60,workingWindows:[{start:1000000000000,durationMinutes:480}],reservations:[],bookingId:'b1'};
+test('free interval inside shift',()=>assert.equal(v(base).ok,true));
+test('reject overlap',()=>assert.equal(v({...base,reservations:[{bookingId:'b2',status:'confirmed',start:base.start+30*60000,durationMinutes:60}]}).reason,'overlap'));
+test('adjacent reservations allowed',()=>assert.equal(v({...base,reservations:[{bookingId:'b2',status:'confirmed',start:base.start+60*60000,durationMinutes:60}]}).ok,true));
+test('reject outside shift',()=>assert.equal(v({...base,start:base.start+450*60000}).reason,'outside-working-hours'));
+test('reject missing shift',()=>assert.equal(v({...base,workingWindows:[]}).reason,'invalid-schedule'));
+test('reject malformed reservation',()=>assert.equal(v({...base,reservations:[{bookingId:'b2',status:'confirmed',start:'bad',durationMinutes:20}]}).reason,'invalid-reservation'));
+test('ignore own reservation',()=>assert.equal(v({...base,reservations:[{bookingId:'b1',status:'confirmed',start:base.start,durationMinutes:60}]}).ok,true));
+test('ignore cancelled reservation',()=>assert.equal(v({...base,reservations:[{bookingId:'b2',status:'cancelled',start:base.start,durationMinutes:60}]}).ok,true));
+test('reject invalid duration',()=>assert.equal(v({...base,durationMinutes:0}).reason,'invalid-schedule'));

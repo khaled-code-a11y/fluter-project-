@@ -1,0 +1,10 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const s=fs.readFileSync('flutter/lib/salon_gift_recovery_screen_v105.dart','utf8');
+test('post-response role check is fresh',()=>assert.match(s,/Future<bool> _checkRoleFresh\(\)/));
+test('fresh check awaits any prior probe',()=>assert.match(s,/final pending = _roleInFlight;[\s\S]*?await pending;[\s\S]*?_roleInFlight = null;[\s\S]*?return _checkRole\(\)/));
+test('post-response check uses fresh probe',()=>assert.match(s,/salonGiftRecoveryStatus\(bookingId\)[\s\S]*?if \(!await _checkRoleFresh\(\)\) return/));
+test('network failure clears cached permission',()=>assert.match(s,/Offline, timeout or permission failure:[\s\S]*?_roleValid = false;/));
+test('network failure clears prior results',()=>assert.match(s,/Offline, timeout or permission failure:[\s\S]*?_invalidateSession\(\)/));
+test('resume clears prior results',()=>assert.match(s,/AppLifecycleState\.resumed[\s\S]*?_invalidateSession\(\)/));

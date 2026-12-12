@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const ui=fs.readFileSync(__dirname+'/flutter/lib/recipient_gift_secure_detail_v93.dart','utf8');
+const store=fs.readFileSync(__dirname+'/flutter/lib/gift_pending_operation_v100.dart','utf8');
+const help=ui.slice(ui.indexOf('void _showUnverifiableOperationHelp()'),ui.indexOf('Future<void> _retryPendingAction()'));
+test('V103 recovery guidance requires an uncertain pending operation',()=>assert.match(help,/!_outcomeUncertain/));
+test('V103 recovery guidance has no callable or token-clearing side effect',()=>{assert.doesNotMatch(help,/recipientActionWithId|recipientActionReceipt|pendingStore\.clear|pendingStore\.save|transport\.invoke/)});
+test('V103 shows user-friendly guidance for legacy records',()=>{assert.match(ui,/كيف أتعامل مع طلب قديم أو غير صالح؟/);assert.match(help,/قد يكون الطلب نُفذ/)});
+test('V103 recovery guidance warns against sharing secrets',()=>assert.match(help,/لا تشاركي رمز الدخول أو البيانات البنكية/));
+test('V103 legacy pending records remain fail closed',()=>{assert.match(store,/data\['createdAtMs'\] is! int/);assert.match(ui,/if \(_outcomeUncertain\)/)});

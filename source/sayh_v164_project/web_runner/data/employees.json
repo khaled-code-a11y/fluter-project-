@@ -1,0 +1,26 @@
+[
+  {
+    "id": "emp_1",
+    "name": "سارة",
+    "role": "أخصائية تجميل",
+    "fee": 20,
+    "available": true,
+    "shift": "1:00 م - 10:00 م"
+  },
+  {
+    "id": "emp_2",
+    "name": "نادية",
+    "role": "خبيرة شعر",
+    "fee": 20,
+    "available": true,
+    "shift": "2:00 م - 10:00 م"
+  },
+  {
+    "id": "emp_3",
+    "name": "ريم",
+    "role": "خبيرة مكياج",
+    "fee": 30,
+    "available": true,
+    "shift": "3:00 م - 11:00 م"
+  }
+]

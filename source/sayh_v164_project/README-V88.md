@@ -1,0 +1,7 @@
+# SAYH V88 — live recipient revocation guard
+
+Changed `firestore.rules` so client reads of `giftRecipientViews/{uid}/items/{bookingId}` require **both** the signed-in UID to match the view owner **and** the authoritative `gifts/{bookingId}` document to exist, name that UID as current recipient, match bookingId, and have the same revision as the view. This prevents reading a lingering projection after recipient reassignment, even if server cleanup has not finished. The existing atomic deletion remains required.
+
+Added five local static contract tests and an **unexecuted** Firestore Emulator scenario `emulator-recipient-revocation-v88.test.cjs` testing lingering stale projections and revision changes. To run it on a local developer machine, start the Firestore Emulator with the supplied `firebase.json` and demo project, then run `GCLOUD_PROJECT=demo-sayh-offline FIRESTORE_EMULATOR_HOST=127.0.0.1:8088 node emulator-recipient-revocation-v88.test.cjs`.
+
+**Limitations:** Local static tests do not prove Firestore rules semantics. The Firestore Emulator scenario must pass before release. This read rule incurs an additional authoritative document lookup per projection read and may require adjustment for collection listing/query semantics; use the callable `recipientGiftView` for individually verified reads. The rule does not revoke data already delivered to a device or guarantee cancellation of an FCM push already in flight. Firestore rules are still an isolated gift-focused deny-by-default policy, not complete production app rules. No deployment performed.

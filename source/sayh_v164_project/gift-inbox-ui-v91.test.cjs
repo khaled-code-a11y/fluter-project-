@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
+const root='flutter/lib/';
+const api=fs.readFileSync(root+'gift_api_v67.dart','utf8');
+const transport=fs.readFileSync(root+'gift_firebase_transport_v68.dart','utf8');
+const ui=fs.readFileSync(root+'recipient_gift_inbox_v91.dart','utf8');
+test('V91 inbox API calls authorized endpoint and validates allowlist',()=>{assert.match(api,/recipientGiftInbox/);assert.match(api,/allowed = \{'bookingId'/);assert.match(api,/rawItems\.length > limit/);});
+test('V91 transport supports inbox without requiring bookingId',()=>{assert.match(transport,/operation == 'recipientGiftInbox'/);assert.match(transport,/return _call\(operation, body\)/);});
+test('V91 inbox has load more, refresh, retry and loading UI',()=>{for(const phrase of ['عرض المزيد','تحديث الهدايا','إعادة المحاولة','CircularProgressIndicator'])assert.ok(ui.includes(phrase));});
+test('V91 UI avoids financial fields',()=>{assert.ok(!/iban|bankName|accountHolder|price|amount/.test(ui));});
+test('V91 UI handles empty filtered pages and deduplicates gifts',()=>{assert.match(ui,/_hasMore = page\.nextCursor != null/);assert.match(ui,/_seen\.add\(id\)/);});

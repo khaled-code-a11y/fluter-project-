@@ -1,0 +1,10 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const rules=fs.readFileSync(require('node:path').join(__dirname,'firestore.rules'),'utf8');
+test('V88 projection read checks live gift existence',()=>assert.match(rules,/exists\(\/databases\/\$\(database\)\/documents\/gifts\/\$\(bookingId\)\)/));
+test('V88 projection read requires current recipient ownership',()=>assert.match(rules,/\.data\.recipientUid == uid/));
+test('V88 projection read requires matching revision',()=>assert.match(rules,/\.data\.revision == resource\.data\.revision/));
+test('V88 projection is still server-write-only',()=>assert.match(rules,/allow create, update, delete: if false;/));
+test('V88 authoritative gift documents remain private',()=>assert.match(rules,/match \/gifts\/\{giftId\} \{\s*allow read, write: if false;/));

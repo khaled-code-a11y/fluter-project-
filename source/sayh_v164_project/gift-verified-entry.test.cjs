@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {makeVerifiedGiftEntry}=require('./gift-verified-entry.cjs');
+const calls=[];
+const adapter={performAction:async a=>{calls.push(a);return {ok:true}},getSenderBankDetails:async a=>{calls.push(a);return {iban:'hidden-in-test'}}};
+const authAdmin={verifyIdToken:async(token,checkRevoked)=>{assert.equal(checkRevoked,true);if(token!=='valid')throw Error('Invalid token');return {uid:'verifiedSender'}}};
+const appCheckAdmin={verifyToken:async token=>{if(token!=='validApp')throw Error('Invalid app token')}};
+const entry=makeVerifiedGiftEntry({authAdmin,appCheckAdmin,adapter});
+test('verified UID overrides forged client identity',async()=>{calls.length=0;await entry.performAction({idToken:'valid',appCheckToken:'validApp',giftId:'g',action:'recipient_accept',expectedRevision:1,auth:{uid:'attacker'}});assert.equal(calls[0].auth.uid,'verifiedSender')});
+test('missing App Check rejected',async()=>assert.rejects(entry.performAction({idToken:'valid',giftId:'g'}),/App Check/));
+test('invalid ID token rejected',async()=>assert.rejects(entry.performAction({idToken:'invalid',appCheckToken:'validApp',giftId:'g'}),/Invalid token/));
+test('invalid App Check rejected',async()=>assert.rejects(entry.performAction({idToken:'valid',appCheckToken:'bad',giftId:'g'}),/Invalid app token/));
+test('bank read uses verified UID',async()=>{calls.length=0;await entry.getSenderBankDetails({idToken:'valid',appCheckToken:'validApp',giftId:'g',auth:{uid:'attacker'}});assert.equal(calls[0].auth.uid,'verifiedSender')});
+test('App Check cannot be silently disabled without explicit option',()=>assert.throws(()=>makeVerifiedGiftEntry({authAdmin,adapter}),/App Check verifier/));

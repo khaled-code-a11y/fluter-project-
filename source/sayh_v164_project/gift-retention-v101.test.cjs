@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const s=fs.readFileSync(__dirname+'/flutter/lib/gift_pending_operation_v100.dart','utf8');
+const ui=fs.readFileSync(__dirname+'/flutter/lib/recipient_gift_secure_detail_v93.dart','utf8');
+const server=fs.readFileSync(__dirname+'/functions/gift-callable-v69.cjs','utf8');
+test('V101 timestamp saved before dispatch',()=>{assert.match(s,/createdAtMs.*now\(\)\.toUtc\(\)\.millisecondsSinceEpoch/);assert.ok(ui.indexOf('pendingStore.save(')<ui.indexOf('recipientActionWithId('));});
+test('V101 seven-day local retention limit',()=>assert.match(s,/maxAge = Duration\(days: 7\)/));
+test('V101 expired and future records fail closed',()=>{assert.match(s,/age\.isNegative \|\| age > maxAge/);assert.match(s,/throw StateError\('Pending operation requires reconciliation'\)/);});
+test('V101 malformed records do not silently permit new action',()=>{assert.match(s,/throw const FormatException\('Pending operation cannot be safely restored'\)/);assert.match(ui,/Secure storage failure must not allow a new action/);});
+test('V101 no financial data persisted',()=>{assert.doesNotMatch(s,/iban|bankName|senderName|serviceNames|appointmentAt/);});
+test('V101 server dedup receipts retained',()=>{assert.match(server,/recipientActionReceipts/);assert.doesNotMatch(server,/receiptRef\.delete\(/);});

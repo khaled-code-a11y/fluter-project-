@@ -1,0 +1,11 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const s=fs.readFileSync('flutter/lib/salon_gift_recovery_screen_v105.dart','utf8');
+test('no periodic Firebase authorization reads',()=>assert.doesNotMatch(s,/Timer\.periodic/));
+test('authorization checked on app resume',()=>assert.match(s,/AppLifecycleState\.resumed[\s\S]*?_checkRole\(\)/));
+test('resume hides previous result before probing',()=>assert.match(s,/_roleValid = false;\s*_invalidateSession\(\)/));
+test('inspection checks role before gift request',()=>assert.match(s,/if \(!await _checkRole\(\)[\s\S]*?salonGiftRecoveryStatus\(bookingId\)/));
+test('inspection rechecks role before showing status',()=>assert.match(s,/salonGiftRecoveryStatus\(bookingId\)[\s\S]*?if \(!await _checkRoleFresh\(\)\) return/));
+test('coalesces concurrent role probes',()=>assert.match(s,/if \(pending != null\) return pending/));
+test('removes lifecycle observer on dispose',()=>assert.match(s,/WidgetsBinding\.instance\.removeObserver\(this\)/));

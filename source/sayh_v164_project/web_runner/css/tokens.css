@@ -1,0 +1,73 @@
+:root {
+  /* Core Brand & Action Colors (Sampled from Figma AI Design & Approved Handover Guide) */
+  --primary: #FF4900;
+  --primary-orange-alt: #FFAC13;
+  --primary-dark: #C94B00;
+  --primary-gradient: linear-gradient(135deg, #FFAC13 0%, #FF4900 100%);
+  --primary-glow: 0 4px 18px rgba(255, 73, 0, 0.45);
+  --primary-ring: 0 0 18px rgba(255, 172, 19, 0.55);
+  --primary-inner-highlight: inset 0 1px 1px rgba(255, 255, 255, 0.7);
+
+  /* Mobile Plum Header & Rose Canvas (Figma: #3A1C35 -> #5E3356 -> #7C4A6B -> #FCE2EB) */
+  --header-plum-top: #3A1C35;
+  --header-plum-mid: #5E3356;
+  --header-plum-light: #7C4A6B;
+  --bg-mobile: linear-gradient(180deg, #FDEAF0 0%, #F8D2DF 45%, #EAB7CB 100%);
+  --dock-plum: linear-gradient(180deg, #4B2740 0%, #33182B 100%);
+  --dock-light: linear-gradient(180deg, rgba(254, 240, 246, 0.95) 0%, rgba(248, 220, 230, 0.95) 100%);
+
+  /* Card Surfaces, Glassmorphism & Borders (From Spec Doc) */
+  --card-glass: linear-gradient(135deg, #FFE8F1 0%, #F7BFD4 100%);
+  --card-glass-white: linear-gradient(135deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 242, 247, 0.92) 100%);
+  --card-inner-surface: #FFF6F8;
+  --card-upcoming: linear-gradient(145deg, #9A728F 0%, #7D5674 100%);
+  --card-border-glow: 1.5px solid rgba(255, 255, 255, 0.85);
+  --card-border-subtle: 1px solid #FFF0F4;
+  --card-shadow: 0 10px 32px rgba(120, 40, 75, 0.12), 0 0 18px rgba(255, 175, 130, 0.22);
+
+  /* Handover Guide Shadows */
+  --shadow-gift-btn: 0 3px 5px rgba(211, 51, 64, 0.30);
+  --shadow-input-field: 0 3px 5px rgba(160, 60, 100, 0.30);
+  --shadow-booking-item: 0 2px 4px rgba(167, 51, 93, 0.18);
+
+  /* Warm Peach / Amber Info Cards */
+  --card-peach: linear-gradient(135deg, #FFF2E8 0%, #FADEC9 100%);
+  --card-peach-border: 1.5px solid #F5B97A;
+  --card-peach-shadow: 0 6px 20px rgba(230, 120, 60, 0.15);
+
+  /* Ticket Dark Burgundy Radial Centerpiece & Golden Medallion */
+  --ticket-circle-bg: radial-gradient(circle, #5D253B 0%, #3E1224 70%, #250715 100%);
+  --gold-accent: #F5B041;
+  --gold-gradient: linear-gradient(135deg, #FFE082 0%, #F5B041 50%, #D4882A 100%);
+  --gold-glow: 0 0 24px rgba(245, 176, 65, 0.55);
+
+  /* Time Slot Gradients (Screen 11) */
+  --slot-booked-bg: linear-gradient(135deg, #E4DCE3 0%, #D7CFD7 100%);
+  --slot-available-bg: linear-gradient(135deg, #F1F4E9 0%, #DCE7C8 100%);
+  --slot-selected-bg: linear-gradient(135deg, #35A51A 0%, #087300 100%);
+
+  /* Typography & Accents (Spec: #491023) */
+  --text-heading: #491023;
+  --text-body: #63394D;
+  --text-muted: #7D5670;
+  --accent-magenta: #D81B60;
+  --accent-pink: #E91E63;
+
+  /* Semantic Status */
+  --success: #2E7D32;
+  --success-bg: #E8F5E9;
+  --success-text: #1B5E20;
+  --warning: #E65100;
+  --warning-bg: #FFF3E0;
+  --warning-text: #BF360C;
+  --danger: #C62828;
+  --danger-bg: #FDECEA;
+  --danger-text: #B71C1C;
+
+  /* Dashboards Themes (Screen 17 Owner & Screen 16 Reception) */
+  --reception-bg: linear-gradient(180deg, #FFF9F5 0%, #FFEFE5 100%);
+  --owner-sidebar: linear-gradient(180deg, #640526 0%, #451019 100%);
+  --owner-sidebar-active-tab: #FFE8F1;
+  --owner-table-header: #72082b;
+  --owner-bg: #F9EFF4;
+}

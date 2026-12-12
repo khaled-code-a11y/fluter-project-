@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createBookingAmendHandler}=require('./functions/booking-amend-v143.cjs');
+const NOW=1800000000000,OLD=NOW+3600000,NEW=NOW+7200000;
+function fixture(free=true){
+ const docs={'salons/s/bookingGroups/g':{salonId:'s',customerUid:'c',bookingIds:['b'],totalPriceHalalas:5000},'salons/s/bookings/b':{id:'b',salonId:'s',groupId:'g',customerUid:'c',state:'confirmed',revision:0,priceHalalas:5000,bookingType:'advance',employeeId:'e',scheduledAt:OLD},'salons/s/staff/w':{active:true,role:'reception'},[`salons/s/employeeSlots/e_${OLD}`]:{employeeId:'e',scheduledAt:OLD,available:false,bookingId:'b'},[`salons/s/employeeSlots/e_${NEW}`]:{employeeId:'e',scheduledAt:NEW,available:free,bookingId:free?null:'other'}};
+ const db={doc:path=>({path}),runTransaction:async fn=>{const patches=[];const tx={get:async ref=>({exists:Object.hasOwn(docs,ref.path),data:()=>docs[ref.path]}),update:(ref,patch)=>patches.push([ref.path,patch])};const result=await fn(tx);for(const [path,patch] of patches)Object.assign(docs[path],patch);return result;}};
+ const handler=createBookingAmendHandler({db,now:()=>NOW});const req=(uid,action,revision,proposal)=>({auth:{uid},app:{},data:{salonId:'s',groupId:'g',bookingId:'b',action,expectedRevision:revision,...(proposal?{proposal}:{})}});return {docs,handler,req};
+}
+test('verified advance slot moves atomically after customer accepts',async()=>{const {docs,handler,req}=fixture();assert.equal((await handler(req('w','propose',0,{scheduledAt:NEW}))).ok,true);assert.equal((await handler(req('c','accept',1))).ok,true);assert.equal(docs['salons/s/bookings/b'].scheduledAt,NEW);assert.equal(docs[`salons/s/employeeSlots/e_${NEW}`].bookingId,'b');assert.equal(docs[`salons/s/employeeSlots/e_${OLD}`].available,true);});
+test('occupied slot refuses change',async()=>{const {docs,handler,req}=fixture(false);await handler(req('w','propose',0,{scheduledAt:NEW}));assert.equal((await handler(req('c','accept',1))).reason,'slot-unavailable');assert.equal(docs['salons/s/bookings/b'].scheduledAt,OLD);});
+test('rejected proposal does not reserve slot',async()=>{const {docs,handler,req}=fixture();await handler(req('w','propose',0,{scheduledAt:NEW}));assert.equal((await handler(req('c','reject',1))).ok,true);assert.equal(docs[`salons/s/employeeSlots/e_${NEW}`].available,true);});
+test('stale revision cannot reserve',async()=>{const {docs,handler,req}=fixture();await handler(req('w','propose',0,{scheduledAt:NEW}));assert.equal((await handler(req('c','accept',0))).code,'aborted');assert.equal(docs[`salons/s/employeeSlots/e_${NEW}`].available,true);});
+test('missing old reservation refuses change',async()=>{const {docs,handler,req}=fixture();delete docs[`salons/s/employeeSlots/e_${OLD}`];await handler(req('w','propose',0,{scheduledAt:NEW}));assert.equal((await handler(req('c','accept',1))).reason,'old-slot-not-owned');});

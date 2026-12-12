@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const rules=fs.readFileSync(path.join(__dirname,'firestore.rules'),'utf8');
+const api=fs.readFileSync(path.join(__dirname,'flutter/lib/gift_api_v67.dart'),'utf8');
+const callable=fs.readFileSync(path.join(__dirname,'functions/gift-callable-v69.cjs'),'utf8');
+const block=rules.split('match /giftRecipientViews/{uid}/items/{bookingId} {')[1].split('\n    }')[0];
+test('V89 individual reads require signed-in current owner',()=>{assert.match(block,/allow get: if request\.auth != null/);assert.match(block,/\.data\.recipientUid == uid/)});
+test('V89 list queries are explicitly forbidden',()=>assert.match(block,/allow list: if false;/));
+test('V89 projection revision must match authoritative record',()=>assert.match(block,/\.data\.revision == resource\.data\.revision/));
+test('V89 Flutter accepts revision in sanitized response',()=>assert.match(api,/const allowed = \{[^\n]*'revision'\};/));
+test('V89 callable independently checks live ownership and returns allowlisted projection',()=>{assert.match(callable,/gift\.recipientUid!==uid/);assert.match(callable,/const allowed=\[[^\n]*'revision'\]/)});

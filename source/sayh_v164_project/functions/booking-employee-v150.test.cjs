@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const {verifyEmployee}=require('./booking-employee-v150.cjs');
+const db={doc:path=>({path})};
+const run=async (data,employeeId='e1',serviceId='hair')=>verifyEmployee({db,tx:{get:async()=>data===null?{exists:false}:{exists:true,data:()=>data}},salonId:'s1',employeeId,serviceId});
+test('active employee authorized for service',async()=>assert.deepEqual(await run({active:true,serviceIds:['hair']}),{ok:true}));
+test('inactive employee blocked',async()=>assert.equal((await run({active:false,serviceIds:['hair']})).ok,false));
+test('employee cannot perform unrelated service',async()=>assert.equal((await run({active:true,serviceIds:['nails']})).ok,false));
+test('missing employee blocked',async()=>assert.equal((await run(null)).ok,false));
+test('invalid identifier blocked',async()=>assert.equal((await run({},'bad/path')).reason,'invalid-employee'));

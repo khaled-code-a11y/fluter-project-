@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {updatePayment}=require('./gift-payment.cjs');
+const base=()=>({senderUid:'sender1',salonManagerUid:'manager1',salonId:'salon1',bookingSalonId:'salon1',workflowStatus:'awaiting_transfer',revision:4});
+const act=(gift,action,actorUid,expectedRevision=gift.revision)=>updatePayment({gift,action,actorUid,expectedRevision,now:'2026-11-15T08:00:00Z'});
+test('sender reports transfer without marking gift paid',()=>{const r=act(base(),'sender_report','sender1');assert.equal(r.workflowStatus,'transfer_reported');assert.equal(r.revision,5)});
+test('salon confirms reported transfer',()=>{const r=act(act(base(),'sender_report','sender1'),'salon_confirm','manager1');assert.equal(r.workflowStatus,'paid')});
+test('salon can reject reported transfer for retry',()=>{const r=act(act(base(),'sender_report','sender1'),'salon_reject','manager1');assert.equal(r.workflowStatus,'awaiting_transfer');assert.equal(r.transferReportedAt,null)});
+test('sender cannot confirm payment',()=>assert.throws(()=>act(act(base(),'sender_report','sender1'),'salon_confirm','sender1'),/Unauthorized/));
+test('salon cannot report sender transfer',()=>assert.throws(()=>act(base(),'sender_report','manager1'),/Unauthorized/));
+test('cannot confirm before sender report',()=>assert.throws(()=>act(base(),'salon_confirm','manager1'),/Invalid payment state/));
+test('stale revision rejected',()=>assert.throws(()=>act(base(),'sender_report','sender1',3),/Revision conflict/));
+test('cross salon mismatch rejected',()=>assert.throws(()=>act({...base(),bookingSalonId:'other'},'sender_report','sender1'),/Salon mismatch/));
+test('duplicate transfer report rejected',()=>{const r=act(base(),'sender_report','sender1');assert.throws(()=>act(r,'sender_report','sender1'),/Invalid payment state/)});
+test('paid state cannot be confirmed again',()=>{const r=act(act(base(),'sender_report','sender1'),'salon_confirm','manager1');assert.throws(()=>act(r,'salon_confirm','manager1'),/Invalid payment state/)});

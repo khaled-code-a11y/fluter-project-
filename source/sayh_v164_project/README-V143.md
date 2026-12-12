@@ -1,0 +1,5 @@
+# SAYH V143 — two-party service amendment
+
+Adds `multiBookingServiceAmend` Firebase callable. Authorized salon staff proposes changes to a single service booking's `scheduledAt` (epoch milliseconds, within 14 days) and/or `priceHalalas` (integer minor currency units). Proposal is stored as pending without changing existing values. Only the authenticated booking owner may accept or reject. Acceptance atomically applies the values using Firestore transaction and expected revision. Other service bookings remain untouched. Six local unit tests passed.
+
+Important limitations: this stage does NOT yet implement adding/removing services through the amendment workflow, customer-initiated additions, employee availability/conflict checks, slot reservation, queue reallocation, notifications, client UI, or aggregate group price recalculation. Do not deploy until those invariants are integrated and Firebase Emulator integration tests are run. In particular scheduledAt and priceHalalas field conventions must be checked against production booking schema before use.

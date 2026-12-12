@@ -1,0 +1,178 @@
+TAP version 13
+# Subtest: rejects missing authenticated context
+ok 1 - rejects missing authenticated context
+  ---
+  duration_ms: 1.753344
+  type: 'test'
+  ...
+# Subtest: rejects forged uid and extra fields
+ok 2 - rejects forged uid and extra fields
+  ---
+  duration_ms: 0.299342
+  type: 'test'
+  ...
+# Subtest: uses verified caller identity, not request data
+ok 3 - uses verified caller identity, not request data
+  ---
+  duration_ms: 0.651412
+  type: 'test'
+  ...
+# Subtest: approves and allocates once
+ok 4 - approves and allocates once
+  ---
+  duration_ms: 0.845084
+  type: 'test'
+  ...
+# Subtest: App Check can be required
+ok 5 - App Check can be required
+  ---
+  duration_ms: 1.448383
+  type: 'test'
+  ...
+# Subtest: invalid payload rejected before database
+ok 6 - invalid payload rejected before database
+  ---
+  duration_ms: 0.260232
+  type: 'test'
+  ...
+# Subtest: pending request does not receive a queue number
+ok 7 - pending request does not receive a queue number
+  ---
+  duration_ms: 1.297957
+  type: 'test'
+  ...
+# Subtest: salon must approve and allocate number
+ok 8 - salon must approve and allocate number
+  ---
+  duration_ms: 0.33847
+  type: 'test'
+  ...
+# Subtest: customer cannot approve
+ok 9 - customer cannot approve
+  ---
+  duration_ms: 0.503019
+  type: 'test'
+  ...
+# Subtest: number cannot be guessed or missing
+ok 10 - number cannot be guessed or missing
+  ---
+  duration_ms: 0.197138
+  type: 'test'
+  ...
+# Subtest: duplicate approval is rejected
+ok 11 - duplicate approval is rejected
+  ---
+  duration_ms: 0.217859
+  type: 'test'
+  ...
+# Subtest: skip keeps booking alive and allows restoration
+ok 12 - skip keeps booking alive and allows restoration
+  ---
+  duration_ms: 2.502062
+  type: 'test'
+  ...
+# Subtest: complete is restricted to salon and cannot repeat
+ok 13 - complete is restricted to salon and cannot repeat
+  ---
+  duration_ms: 0.333924
+  type: 'test'
+  ...
+# Subtest: reject pending only
+ok 14 - reject pending only
+  ---
+  duration_ms: 0.194063
+  type: 'test'
+  ...
+# Subtest: cancellation requires salon approval workflow
+ok 15 - cancellation requires salon approval workflow
+  ---
+  duration_ms: 0.494917
+  type: 'test'
+  ...
+# Subtest: advance requires date within 14 days
+ok 16 - advance requires date within 14 days
+  ---
+  duration_ms: 0.566094
+  type: 'test'
+  ...
+# Subtest: counts only confirmed same salon and service ahead
+ok 17 - counts only confirmed same salon and service ahead
+  ---
+  duration_ms: 0.45137
+  type: 'test'
+  ...
+# Subtest: invalid ids rejected
+ok 18 - invalid ids rejected
+  ---
+  duration_ms: 0.243758
+  type: 'test'
+  ...
+# Subtest: approves and atomically increments service counter
+ok 19 - approves and atomically increments service counter
+  ---
+  duration_ms: 2.358657
+  type: 'test'
+  ...
+# Subtest: rejects inactive staff without writing
+ok 20 - rejects inactive staff without writing
+  ---
+  duration_ms: 0.87508
+  type: 'test'
+  ...
+# Subtest: rejects unprivileged staff
+ok 21 - rejects unprivileged staff
+  ---
+  duration_ms: 0.25216
+  type: 'test'
+  ...
+# Subtest: rejects stale revision
+ok 22 - rejects stale revision
+  ---
+  duration_ms: 2.443314
+  type: 'test'
+  ...
+# Subtest: rejects invalid path identifiers
+ok 23 - rejects invalid path identifiers
+  ---
+  duration_ms: 0.455997
+  type: 'test'
+  ...
+# Subtest: rejects duplicate approval
+ok 24 - rejects duplicate approval
+  ---
+  duration_ms: 0.674127
+  type: 'test'
+  ...
+# Subtest: advance approval does not allocate queue number
+ok 25 - advance approval does not allocate queue number
+  ---
+  duration_ms: 0.389427
+  type: 'test'
+  ...
+# Subtest: reject action does not allocate number
+ok 26 - reject action does not allocate number
+  ---
+  duration_ms: 0.526113
+  type: 'test'
+  ...
+# Subtest: invalid counter fails closed
+ok 27 - invalid counter fails closed
+  ---
+  duration_ms: 0.927739
+  type: 'test'
+  ...
+# Subtest: production booking endpoint and dependencies are packaged
+ok 28 - production booking endpoint and dependencies are packaged
+  ---
+  duration_ms: 1.000268
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 122.683922

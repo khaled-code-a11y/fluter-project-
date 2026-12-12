@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const {makeBookingCallableV135}=require('./booking-callable-v135.cjs');
+function setup(){const records=new Map([['salons/s1/staff/u1',{active:true,role:'reception'}],['salons/s1/bookings/b1',{id:'b1',salonId:'s1',serviceId:'hair',kind:'direct',requestedAt:1,appointmentAt:null,state:'pending',number:null,revision:0}],['salons/s1/queueCounters/hair',{lastNumber:5}]]);let writes=0;const db={doc:path=>({path}),runTransaction:async fn=>{const changes=[];const tx={get:async r=>({exists:records.has(r.path),data:()=>({...records.get(r.path)})}),set:(r,d)=>changes.push([r.path,d]),update:(r,d)=>changes.push([r.path,d])};const out=await fn(tx);for(const [p,d] of changes){records.set(p,{...records.get(p),...d});writes++}return out}};return {call:makeBookingCallableV135({db}),records,get writes(){return writes}}}
+const data={salonId:'s1',bookingId:'b1',action:'approve',expectedRevision:0};
+test('rejects missing authenticated context',async()=>{const f=setup();assert.deepEqual(await f.call({data}),{ok:false,code:'unauthenticated'});assert.equal(f.writes,0)});
+test('rejects forged uid and extra fields',async()=>{const f=setup();assert.equal((await f.call({auth:{uid:'u1'},data:{...data,uid:'u1'}})).code,'invalid-argument');assert.equal(f.writes,0)});
+test('uses verified caller identity, not request data',async()=>{const f=setup();assert.equal((await f.call({auth:{uid:'intruder'},data})).code,'permission-denied');assert.equal(f.writes,0)});
+test('approves and allocates once',async()=>{const f=setup();const r=await f.call({auth:{uid:'u1'},data});assert.deepEqual(r,{ok:true,booking:{state:'confirmed',number:6,revision:1}});assert.equal((await f.call({auth:{uid:'u1'},data})).code,'aborted');assert.equal(f.records.get('salons/s1/queueCounters/hair').lastNumber,6)});
+test('App Check can be required',async()=>{const f=setup();const call=makeBookingCallableV135({db:{doc:()=>({}),runTransaction:async()=>{}},requireAppCheck:true});assert.equal((await call({auth:{uid:'u1'},data})).code,'failed-precondition')});
+test('invalid payload rejected before database',async()=>{const f=setup();assert.equal((await f.call({auth:{uid:'u1'},data:{...data,expectedRevision:-1}})).code,'invalid-argument');assert.equal(f.writes,0)});

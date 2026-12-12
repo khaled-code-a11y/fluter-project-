@@ -1,0 +1,13 @@
+{
+  "java": {
+    "available": true,
+    "version": "openjdk version \"21.0.12.1\" 2026-08-18"
+  },
+  "firebaseCli": {
+    "available": false
+  },
+  "firebaseAdminInstalled": false,
+  "firebaseConfigPresent": false,
+  "officialEmulatorTested": false,
+  "readyToRun": false
+}

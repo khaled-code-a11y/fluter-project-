@@ -1,0 +1,21 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {claimFenced,settleFenced}=require('./lease-guard.cjs');
+const {createFencedStore,dispatchFenced}=require('./firestore-fenced.cjs');
+const path='salons/s1/notificationOutbox/e1';
+const base={salonId:'s1',eventId:'e1',recipientUid:'u1',bookingId:'b1',proposalId:'p1',type:'appointment.change.proposed',status:'pending',attempts:0};
+const t=Date.parse('2026-11-15T00:00:00Z');
+function mockDb(initial){let data=structuredClone(initial);return {doc(p){return {path:p}},async runTransaction(fn){const updates=[];const tx={async get(ref){return {exists:!!data,["data"]:()=>structuredClone(data)}},update(ref,doc){updates.push(doc)}};const result=await fn(tx);for(const u of updates)data=structuredClone(u);return result},read(){return structuredClone(data)}};}
+test('claim sets epoch 1',()=>{const x=claimFenced(base,t,'w');assert.equal(x.leaseEpoch,1)});
+test('reclaim increases epoch even with same worker ID',()=>{const x=claimFenced(base,t,'w');const y=claimFenced(x,t+60001,'w');assert.equal(y.leaseEpoch,2)});
+test('old epoch cannot settle after reclaim',()=>{const x=claimFenced(base,t,'w');const y=claimFenced(x,t+60001,'w');assert.throws(()=>settleFenced(y,{workerId:'w',leaseEpoch:1,now:t+60002,result:{ok:true}}),/stale lease/)});
+test('correct epoch can settle',()=>{const x=claimFenced(base,t,'w');assert.equal(settleFenced(x,{workerId:'w',leaseEpoch:1,now:t+1,result:{ok:true}}).status,'sent')});
+test('expired epoch cannot settle',()=>{const x=claimFenced(base,t,'w');assert.throws(()=>settleFenced(x,{workerId:'w',leaseEpoch:1,now:t+60000,result:{ok:true}}),/expired/)});
+test('other worker cannot settle',()=>{const x=claimFenced(base,t,'w');assert.throws(()=>settleFenced(x,{workerId:'other',leaseEpoch:1,now:t+1,result:{ok:true}}),/stale worker/)});
+test('reject malformed result',()=>{const x=claimFenced(base,t,'w');assert.throws(()=>settleFenced(x,{workerId:'w',leaseEpoch:1,now:t+1,result:{}}),/invalid result/)});
+test('store claim and settle',async()=>{const db=mockDb(base),store=createFencedStore({db,lookupToken:async()=> 'token'});const c=await store.claim(path,t,'w');assert.equal(c.leaseEpoch,1);assert.equal((await store.settle(path,'w',1,t+1,{ok:true})).status,'sent')});
+test('store refuses mismatched identity',async()=>{const db=mockDb({...base,salonId:'other'}),store=createFencedStore({db,lookupToken:async()=>null});await assert.rejects(store.claim(path,t,'w'),/identity mismatch/)});
+test('store refuses invalid path',async()=>{const db=mockDb(base),store=createFencedStore({db,lookupToken:async()=>null});await assert.rejects(store.claim('salons/s2/../private',t,'w'),/invalid event path/)});
+test('dispatch sends sanitized notification',async()=>{const db=mockDb(base);const store=createFencedStore({db,lookupToken:async()=> 'device-token'});let sent;const result=await dispatchFenced({store,sender:{async send(x){sent=x}},eventPath:path,workerId:'w',now:t,clock:()=>t+1});assert.equal(result.status,'sent');assert.equal(sent.notification.title,'سيح');assert.equal(db.read().status,'sent');assert.equal(JSON.stringify(sent).includes('iban'),false)});
+test('dispatch handles missing token',async()=>{const db=mockDb(base);const store=createFencedStore({db,lookupToken:async()=>null});const result=await dispatchFenced({store,sender:{async send(){throw Error('unexpected')}},eventPath:path,workerId:'w',now:t,clock:()=>t+1});assert.equal(result.status,'failed')});
+test('dispatch does not overwrite newer claim after slow send',async()=>{const db=mockDb(base);const store=createFencedStore({db,lookupToken:async()=> 'token'});const result=await dispatchFenced({store,sender:{async send(){await store.claim(path,t+60001,'w')}},eventPath:path,workerId:'w',now:t,clock:()=>t+60002});assert.equal(result.status,'stale_result');assert.equal(db.read().leaseEpoch,2);assert.equal(db.read().status,'sending')});

@@ -1,0 +1,2 @@
+# V152 — employee shift ledger provisioning
+Adds authenticated/App Check protected callable `salonEmployeeShiftManage` for owner/manager to provision UTC day shift windows. Validates windows, employee status, revision, and refuses changes when active reservations exist. Does not yet implement tablet UI, recurring shift schedules, time zone conversions, or Firebase Emulator integration. Existing ledger reserve/move paths are unchanged. Local tests: `node --test functions/employee-shifts-v152.test.cjs`.

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "الخرج",
+    "status": "active",
+    "label": "مفعلة ونشطة حالياً 🌸",
+    "salonsCount": 4
+  },
+  {
+    "name": "الرياض",
+    "status": "active",
+    "label": "مفعلة ونشطة حالياً 🌸",
+    "salonsCount": 0
+  },
+  {
+    "name": "جدة",
+    "status": "inactive",
+    "label": "غير متاحة حالياً للمستخدمين 🔒",
+    "salonsCount": 0
+  },
+  {
+    "name": "الدمام",
+    "status": "inactive",
+    "label": "مجهزة للتوسع المستقبلي 🚀",
+    "salonsCount": 0
+  },
+  {
+    "name": "مكة المكرمة",
+    "status": "active",
+    "label": "مفعلة ونشطة حالياً 🌸",
+    "salonsCount": 0
+  },
+  {
+    "name": "القاهرة",
+    "status": "active",
+    "label": "مفعلة ونشطة حالياً 🌸",
+    "salonsCount": 0
+  },
+  {
+    "name": "المنصورة",
+    "status": "active",
+    "label": "مفعلة ونشطة حالياً 🌸",
+    "salonsCount": 0
+  }
+]

@@ -1,0 +1,5 @@
+# SAYH V73 — Atomic recipient projection updates
+
+The `recipientGiftAction` and `senderMarkGiftTransferred` callable handlers now read the authoritative gift and the current recipient projection within the **same Firestore transaction**, validate ownership and matching revisions, then update both revisions together. Recipient actions also map workflow statuses to safe recipient-facing statuses (`accepted`, `declined`, `reschedule_requested`). Sender transfer reporting updates the recipient projection to `confirmed` without revealing banking details.
+
+**Important limitations:** This guards only these two callable mutation paths. Other writers (salon approval, reassignment, rescheduling, booking updates, payment confirmation) MUST be refactored to use the same atomic strategy before production. The existing `syncGiftView` remains a separate transaction and cannot guarantee consistency with arbitrary gift mutations. Concurrent behavior is not yet validated against Firestore Emulator. The test harness simulates transaction commit but not Firestore retry semantics. No Firebase deployment or Flutter compilation has occurred.

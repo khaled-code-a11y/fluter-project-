@@ -1,0 +1,52 @@
+[
+  {
+    "id": "srv_1",
+    "name": "قص الشعر",
+    "price": 150,
+    "duration": 40,
+    "image": "assets/extracted/service_haircut.jpg",
+    "checked": true,
+    "queueTurn": 12,
+    "waitingAhead": 3
+  },
+  {
+    "id": "srv_2",
+    "name": "صبغ الشعر",
+    "price": 350,
+    "duration": 90,
+    "image": "assets/extracted/service_dye.jpg",
+    "checked": false,
+    "queueTurn": 5,
+    "waitingAhead": 2
+  },
+  {
+    "id": "srv_3",
+    "name": "منكير",
+    "price": 80,
+    "duration": 30,
+    "image": "assets/extracted/service_manicure.jpg",
+    "checked": true,
+    "queueTurn": 6,
+    "waitingAhead": 1
+  },
+  {
+    "id": "srv_4",
+    "name": "بديكير",
+    "price": 100,
+    "duration": 35,
+    "image": "assets/extracted/service_pedicure.jpg",
+    "checked": false,
+    "queueTurn": 8,
+    "waitingAhead": 2
+  },
+  {
+    "id": "srv_5",
+    "name": "سبا",
+    "price": 300,
+    "duration": 60,
+    "image": "assets/extracted/service_spa.jpg",
+    "checked": false,
+    "queueTurn": 4,
+    "waitingAhead": 1
+  }
+]

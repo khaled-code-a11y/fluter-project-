@@ -1,0 +1,5 @@
+# SAYH V102 — read-only receipt reconciliation
+
+Adds authenticated App Check-protected `recipientGiftActionReceipt` callable. Reads authoritative gift ownership and receipt in one transaction. The response exposes only `{found:false}` or `{found:true,status}`. A missing receipt does **not** authorize a new action or prove failure. The UI can inspect an expired but identity-bound local record to query its receipt, clear it only after confirmed matching receipt, and otherwise keep it blocked. No receipt pruning, polling or new paid service. A corrupted/legacy record without a valid request ID cannot be reconciled automatically. Reassignment denies the old recipient access. Backend and Flutter integration still need real Firebase Emulator and device tests.
+
+Verification: 358/358 local Node tests passed. Seven emulator-dependent test files were excluded because no Firebase Emulator was running; an initial unfiltered test invocation failed on emulator setup, not code assertions. Flutter SDK not run. This is a prototype integration, not a released app.
