@@ -390,6 +390,40 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
         `;
       })()}
 
+      ${(() => {
+        const salonLiveOffers = typeof getLiveEligibleOffers === 'function'
+          ? getLiveEligibleOffers(true).filter(o => o.salonId === s.id && o.id !== state.selectedOfferId)
+          : (state.offers || []).filter(o => o && o.salonId === s.id && o.isLiveNow !== false && o.active !== false && o.status === 'active' && o.id !== state.selectedOfferId);
+        if (!salonLiveOffers.length || s.isTemporarilyClosed || s.isOpen === false) return '';
+        return `
+          <div id="salonDetailOffersSection" style="margin: 4px 12px 8px 12px;">
+            <div style="font-size: 12px; font-weight: 900; color: #491023; margin-bottom: 6px; display:flex; align-items:center; justify-content:space-between;">
+              <span>🏷️ العروض المتاحة في ${s.name} (${salonLiveOffers.length})</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              ${salonLiveOffers.map(o => {
+                const disc = o.discountPercent || (o.oldPrice > o.price ? Math.round(((o.oldPrice - o.price) / o.oldPrice) * 100) : 0);
+                return `
+                  <div class="glow-card" onclick="typeof openOfferDetailsModal === 'function' ? openOfferDetailsModal('${o.id}') : null" style="margin:0; padding:10px 12px; border-radius:14px; background:linear-gradient(135deg, #FFF8FA 0%, #FFFDF7 100%); border:1.5px solid #F4C6D7; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer;">
+                    <div style="min-width:0;">
+                      <div style="font-size:12.5px; font-weight:900; color:#2D0C1E;">${o.isFeatured ? '⭐ ' : ''}${o.title} ${disc > 0 ? `<span style="font-size:10px; background:#FEE2E2; color:#B91C1C; padding:1px 6px; border-radius:8px; margin-right:4px;">-${disc}%</span>` : ''}</div>
+                      ${o.description ? `<div style="font-size:10.5px; color:var(--text-muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${o.description}</div>` : ''}
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                      <div style="text-align:left;">
+                        <div style="font-size:13px; font-weight:900; color:var(--primary);">${o.price} ر.س</div>
+                        ${Number(o.oldPrice) > Number(o.price) ? `<div style="font-size:10px; text-decoration:line-through; color:#94A3B8;">${o.oldPrice}</div>` : ''}
+                      </div>
+                      <button type="button" class="btn-glow" style="padding:5px 10px; font-size:10.5px; border-radius:10px;" onclick="event.stopPropagation(); typeof openOfferDetailsModal === 'function' ? openOfferDetailsModal('${o.id}') : null">احجز العرض</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      })()}
+
       <!-- 3. Functional Segmented Tabs (Services / Gallery / Info - Figma Exact Asset) -->
       <div class="detail-tabs-container" style="position: relative; margin: 4px 12px 10px 12px; line-height: 0;">
         <img src="assets/extracted/detail_tabs_figma.png" alt="أقسام المشغل" style="width: 100%; height: auto; display: block; border-radius: 24px;">
@@ -655,7 +689,7 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
               <span style="font-size: 11px; font-weight: 800; color: #8A4058;">(حتى 14 يوماً قادمة)</span>
             </div>
 
-            <!-- Date Selector Row (Dynamic 14 Days from Africa/Cairo Today) -->
+            <!-- Date Selector Row (Dynamic Days from Salon Timezone Asia/Riyadh) -->
             ${(() => {
               const all14Days = ensureAdvanceDateInitialized(s.id);
               const winStart = Math.max(0, Math.min(all14Days.length - 5, state.advanceDateWindowStart || 0));
@@ -1478,7 +1512,8 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
             </div>
           ` : state.giftsList.map(g => {
             const shareLink = g.shareUrl ? (window.location.origin + g.shareUrl) : `${window.location.origin}/?gift=${g.id}&token=${g.shareToken || ''}`;
-            const waText = encodeURIComponent(`في حد حابب يفاجئك بهدية مميزة! افتحي الرابط وشوفي الهدية اللي اختارهالك ❤️\n${shareLink}`);
+            const senderDisplay = (g.senderName || '').trim() || 'شخص غالي';
+            const waText = encodeURIComponent(`سيح 1 | فاجئ من تحب\n\n🎁 عندك هدية حلوة من شخص غالي! 💕\n\nأهداكِ: ${senderDisplay}\n\nافتحي سيح1 واكتشفي هديتك 🎁\n${shareLink}`);
             const waPhone = (g.recipientPhone || '').replace(/^0/, '966');
             const waHref = `https://wa.me/${waPhone}?text=${waText}`;
             const isRejected = g.recipientStatus === 'declined' || g.recipientStatus === 'rejected';
@@ -1677,19 +1712,34 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
                 const reqDep = Number(b.requiredDeposit || 0);
                 const paidAmt = Number(b.amountPaid || 0);
                 const remAmt = b.remainingAmount !== undefined ? Number(b.remainingAmount) : Math.max(0, totAmt - paidAmt);
-                const pStatus = b.paymentStatus || 'unpaid';
+                const pStatus = b.paymentStatus || (reqDep > 0 ? 'awaiting_payment' : 'not_required');
                 if (!totAmt && !reqDep) return '';
-                const pLabel = pStatus === 'paid' ? 'مدفوع بالكامل ✅' : (pStatus === 'partially_paid' ? `مدفوع ${paidAmt} ر • المتبقي ${remAmt} ر` : (pStatus === 'pending_verification' ? 'الدفع قيد المراجعة ⏳' : (reqDep > 0 ? `مطلوب مقدم ${reqDep} ر` : 'الدفع عند الحضور')));
+                const isVerified = pStatus === 'paid_verified' || pStatus === 'paid';
+                const isPendingReview = pStatus === 'payment_pending_review' || pStatus === 'pending_verification';
+                const isRejectedPay = pStatus === 'payment_rejected';
+                const canUploadProof = reqDep > 0 && (pStatus === 'awaiting_payment' || pStatus === 'unpaid' || isRejectedPay);
+                const pLabel = isVerified ? 'تم تأكيد دفع المقدم ✅'
+                  : (pStatus === 'partially_paid' ? `مدفوع ${paidAmt} ر • المتبقي ${remAmt} ر`
+                  : (isPendingReview ? 'إثبات الدفع قيد المراجعة ⏳'
+                  : (isRejectedPay ? 'تم رفض إثبات الدفع ⚠️'
+                  : (reqDep > 0 ? `مطلوب مقدم ${reqDep} ر` : 'الدفع عند الحضور'))));
                 return `
-                  <div style="margin-bottom: 10px; background: rgba(255,255,255,0.88); border: 1px solid #F9D5DF; border-radius: 14px; padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; gap: 6px; direction: rtl; font-size: 11px;">
-                    <div>
-                      <strong style="color:#4B071D;">💳 ${pLabel}</strong>
-                      <div style="font-size:10px; color:#8A526E;">الإجمالي: ${totAmt} ر • المتبقي: ${remAmt} ر</div>
+                  <div style="margin-bottom: 10px; background: rgba(255,255,255,0.92); border: 1.5px solid ${isRejectedPay ? '#FECACA' : '#F9D5DF'}; border-radius: 14px; padding: 8px 10px; direction: rtl; font-size: 11px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                      <div>
+                        <strong style="color:${isRejectedPay ? '#B91C1C' : '#4B071D'};">💳 ${pLabel}</strong>
+                        <div style="font-size:10px; color:#8A526E;">الإجمالي: ${totAmt} ر • المتبقي: ${remAmt} ر</div>
+                      </div>
+                      ${canUploadProof ? `
+                        <button type="button" class="btn-glow" style="padding: 6px 10px; font-size: 10.5px; background: #16A34A; flex-shrink: 0;" onclick="openBookingDepositPaymentModal('${b.id}')">
+                          ${isRejectedPay ? 'إعادة رفع الإثبات 💳' : `رفع إثبات الدفع (${reqDep} ر) 💳`}
+                        </button>
+                      ` : ''}
                     </div>
-                    ${(reqDep > 0 && pStatus === 'unpaid') ? `
-                      <button type="button" class="btn-glow" style="padding: 5px 10px; font-size: 10.5px; background: #16A34A; flex-shrink: 0;" onclick="submitBookingPaymentReceipt('${b.id}', ${reqDep})">
-                        دفع المقدم (${reqDep} ر) 💳
-                      </button>
+                    ${isRejectedPay && b.paymentRejectionReason ? `
+                      <div style="margin-top:5px; padding:5px 8px; border-radius:8px; background:#FEF2F2; color:#B91C1C; font-size:10.5px; font-weight:800;">
+                        السبب: ${b.paymentRejectionReason}
+                      </div>
                     ` : ''}
                   </div>
                 `;
@@ -1854,31 +1904,53 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
       renderMobile();
     };
 
+    if (!state.giftForm.salonId && state.salons.length) {
+      state.giftForm.salonId = state.salons[0].id;
+    }
+    const giftSalonId = state.giftForm.salonId || 'taj_al_aroos';
+    const giftSlotCache = state.salonSlotsById && state.salonSlotsById[giftSalonId];
+    if (!giftSlotCache && typeof loadSalonAvailableSlots === 'function' && !state._loadingGiftSlots) {
+      state._loadingGiftSlots = true;
+      loadSalonAvailableSlots(giftSalonId).finally(() => { state._loadingGiftSlots = false; });
+    }
+    const availGiftDays = (giftSlotCache && Array.isArray(giftSlotCache.dates))
+      ? giftSlotCache.dates.filter(d => !d.isClosedDay && d.hasAvailableSlots)
+      : getDynamic14DaysCairo(giftSalonId).map(d => ({ isoDate: d.isoDate, label: d.full, slots: [] }));
+
     window.cycleGiftDate = function() {
-      const dates = getDynamic14DaysCairo().map(d => d.full);
-      const cur = state.giftForm.date || dates[0];
-      const idx = dates.indexOf(cur);
-      const nextIdx = (idx + 1) % dates.length;
-      state.giftForm.date = dates[nextIdx];
+      if (!availGiftDays.length) return;
+      const curIso = state.giftForm.isoDate || '';
+      const idx = availGiftDays.findIndex(d => (curIso && d.isoDate === curIso) || d.label === state.giftForm.date);
+      const nextDay = availGiftDays[(idx + 1) % availGiftDays.length];
+      state.giftForm.date = nextDay.label;
+      state.giftForm.isoDate = nextDay.isoDate;
+      const firstAvailSlot = (nextDay.slots || []).find(sl => sl.available);
+      if (firstAvailSlot) state.giftForm.time = firstAvailSlot.full;
       renderMobile();
     };
-    if (!state.giftForm.date) {
-      const d14 = getDynamic14DaysCairo();
-      if (d14[0]) state.giftForm.date = d14[0].full;
+    if (!state.giftForm.date && availGiftDays[0]) {
+      state.giftForm.date = availGiftDays[0].label;
+      state.giftForm.isoDate = availGiftDays[0].isoDate;
     }
 
     window.cycleGiftTime = function() {
-      const times = ['4:00 م', '5:00 م', '6:00 م', '7:00 م', '8:30 م'];
-      const cur = state.giftForm.time || times[0];
-      const idx = times.indexOf(cur);
-      const nextIdx = (idx + 1) % times.length;
-      state.giftForm.time = times[nextIdx];
+      const curDay = availGiftDays.find(d => (state.giftForm.isoDate && d.isoDate === state.giftForm.isoDate) || d.label === state.giftForm.date) || availGiftDays[0];
+      const availSlots = curDay && Array.isArray(curDay.slots) ? curDay.slots.filter(sl => sl.available).map(sl => sl.full) : [];
+      if (!availSlots.length) {
+        showToast('لا توجد مواعيد متاحة في هذا اليوم — جرّبي يوماً آخر', 'warning');
+        return;
+      }
+      const cur = state.giftForm.time || availSlots[0];
+      const idx = availSlots.indexOf(cur);
+      const nextIdx = (idx + 1) % availSlots.length;
+      state.giftForm.time = availSlots[nextIdx];
       if (window.playChimeSound) playChimeSound('select');
       renderMobile();
     };
-
-    if (!state.giftForm.salonId && state.salons.length) {
-      state.giftForm.salonId = state.salons[0].id;
+    const activeGiftDay = availGiftDays.find(d => (state.giftForm.isoDate && d.isoDate === state.giftForm.isoDate) || d.label === state.giftForm.date) || availGiftDays[0];
+    const activeAvailTimes = activeGiftDay && Array.isArray(activeGiftDay.slots) ? activeGiftDay.slots.filter(sl => sl.available).map(sl => sl.full) : [];
+    if (activeAvailTimes.length > 0 && !activeAvailTimes.includes(state.giftForm.time)) {
+      state.giftForm.time = activeAvailTimes[0];
     }
 
     const gSalon = state.salons.find(x => x.id === state.giftForm.salonId) || state.salons[0] || {
@@ -2337,8 +2409,9 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
           <span class="gift-petal-particle" style="left: 90%; animation-delay: 2.3s; font-size: 16px;">🌸</span>
 
           <div style="position: relative; z-index: 2; width: 100%;">
-            <div style="display: inline-block; padding: 4px 14px; border-radius: 20px; background: rgba(255,255,255,0.85); border: 1px solid #FDE68A; color: #92400E; font-size: 11px; font-weight: 900; margin-bottom: 18px;">
-              ✨ مفاجأة خاصة لكِ ✨
+            <div style="display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 20px; background: rgba(255,255,255,0.9); border: 1px solid #FDE68A; color: #72082B; font-size: 11.5px; font-weight: 900; margin-bottom: 18px;">
+              <span>سيح 1 | فاجئ من تحب</span>
+              <span style="color: #9A3412; font-size: 10px; font-weight: 800;">• الآن</span>
             </div>
 
             <div class="gift-surprise-box ${view.openingAnim ? 'opening' : ''}" style="width: 145px; height: 145px; margin: 0 auto 20px auto; border-radius: 32px; background: linear-gradient(135deg, #FFFDF7 0%, #FFE5EC 100%); border: 2px solid #FCD34D; display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 36px rgba(219, 39, 119, 0.2), 0 0 28px rgba(251, 191, 36, 0.35);">
@@ -2348,12 +2421,20 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
             ${view.openingAnim ? `
               <div style="font-size: 18px; font-weight: 900; color: #831843; margin-bottom: 8px;">🌸💖 جاري فتح هديتك... ✨</div>
             ` : `
-              <h2 style="font-size: 20px; font-weight: 900; color: #4B071D; line-height: 1.5; margin: 0 0 10px 0;">
-                في حد حابب يفاجئك بحاجة مميزة ❤️
-              </h2>
-              <p style="font-size: 12.5px; font-weight: 700; color: #7B3E5C; margin: 0 0 24px 0;">
-                اضغطي على الزر لفتح هديتك وسماع الرسالة الخاصة بكِ
-              </p>
+              ${(() => {
+                const senderDisplay = (gd.senderName || '').trim() || 'شخص غالي';
+                return `
+                  <h2 style="font-size: 19px; font-weight: 900; color: #4B071D; line-height: 1.5; margin: 0 0 10px 0;">
+                    🎁 عندك هدية حلوة من شخص غالي! 💕
+                  </h2>
+                  <div style="display: inline-block; padding: 6px 16px; border-radius: 14px; background: rgba(255,255,255,0.88); border: 1px solid #F5D0DD; font-size: 14px; font-weight: 900; color: #72082B; margin: 0 0 10px 0;">
+                    أهداكِ: ${senderDisplay}
+                  </div>
+                  <p style="font-size: 13px; font-weight: 800; color: #7B3E5C; margin: 0 0 24px 0;">
+                    افتحي سيح1 واكتشفي هديتك 🎁
+                  </p>
+                `;
+              })()}
               <button type="button" id="btnOpenGiftSurprise" class="btn-glow" onclick="openGiftBoxSurprise()"
                 style="padding: 14px 34px; font-size: 16px; font-weight: 900; border-radius: 30px; background: linear-gradient(135deg, #FF9800 0%, #E11D48 100%); border: 2px solid #FEF3C7; box-shadow: 0 8px 24px rgba(225, 29, 72, 0.35); cursor: pointer;">
                 🎁 افتح هديتك ✨
@@ -2818,6 +2899,9 @@ async function submitBooking(kind) {
     showToast(kind === 'live_turn' ? `تم إرسال طلب الدور بنجاح (${res.booking.code}) 🌸` : 'تم إرسال طلب الحجز المسبق بانتظار موافقة المشغل 📅', 'success');
     renderAllViews();
     navMobile(kind === 'live_turn' ? 'queue' : 'bookings');
+    if (res.booking && Number(res.booking.requiredDeposit || 0) > 0) {
+      openBookingDepositPaymentModal(res.booking.id);
+    }
   } catch (err) {
     showToast(err.message, 'danger');
     if (err.message && err.message.includes('مغلق')) {
@@ -2863,8 +2947,10 @@ async function submitGiftFinalRequest(totalPrice) {
     const res = await apiRequest('/api/gifts', 'POST', {
       salonId: gSalon.id,
       salonName: gSalon.name,
+      serviceIds: state.giftForm.selectedServiceIds || [],
       services: srvNames,
       date: state.giftForm.date,
+      isoDate: state.giftForm.isoDate || '',
       time: state.giftForm.time,
       totalPrice,
       senderName: state.giftForm.senderName,
@@ -2873,7 +2959,8 @@ async function submitGiftFinalRequest(totalPrice) {
       message: state.giftForm.message
     });
     const shareLink = window.location.origin + (res.shareUrl || `/?gift=${res.gift.id}&token=${res.gift.shareToken}`);
-    const waText = encodeURIComponent(`في حد حابب يفاجئك بهدية مميزة! افتحي الرابط وشوفي الهدية اللي اختارهالك ❤️\n${shareLink}`);
+    const senderDisplay = (state.giftForm.senderName || '').trim() || 'شخص غالي';
+    const waText = encodeURIComponent(`سيح 1 | فاجئ من تحب\n\n🎁 عندك هدية حلوة من شخص غالي! 💕\n\nأهداكِ: ${senderDisplay}\n\nافتحي سيح1 واكتشفي هديتك 🎁\n${shareLink}`);
     const waPhone = (state.giftForm.recipientPhone || '').replace(/^0/, '966');
     const waUrl = `https://wa.me/${waPhone}?text=${waText}`;
 
@@ -2929,21 +3016,182 @@ async function handleRecipientGiftAction(giftId, action) {
   }
 }
 
+function copyPaymentField(val, label) {
+  if (!val) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val);
+    }
+    showToast(`تم نسخ ${label} بنجاح 📋`, 'success');
+  } catch (_) {
+    showToast(`تم تحديد ${label}`, 'info');
+  }
+}
+
+function openBookingDepositPaymentModal(bookingId) {
+  const b = (state.myBookingsList || []).find(x => String(x.id) === String(bookingId) || x.code === bookingId)
+    || (state.activeBooking && (String(state.activeBooking.id) === String(bookingId) || state.activeBooking.code === bookingId) ? state.activeBooking : null);
+  if (!b) return;
+  const existing = document.getElementById('modalBookingDepositPayment');
+  if (existing) existing.remove();
+
+  const salon = (state.salons || []).find(s => s.id === b.salonId) || {};
+  const snap = b.paymentPolicySnapshot || {};
+  const payDetails = snap.paymentDetails || salon.paymentSettings || {};
+  const totAmt = Number(b.totalAmount ?? b.totalPrice ?? 0);
+  const reqDep = Number(b.requiredDeposit || snap.requiredDeposit || 0);
+  const remAmt = Math.max(0, totAmt - reqDep);
+  const policyText = snap.type === 'full' ? 'دفع كامل قيمة الحجز (100%)'
+    : (snap.type === 'percentage' ? `نسبة ${snap.percentage || b.depositPercentage || 0}% من إجمالي الحجز`
+    : (snap.type === 'fixed' ? `مبلغ ثابت (${reqDep} ريال)` : 'مقدم مطلوب'));
+  const isConfigured = !!(payDetails.isConfigured || (payDetails.accountHolder && (payDetails.iban || payDetails.accountNumber || payDetails.otherMethodDetails)));
+
+  window._bookingProofDraft = { bookingId: b.id, receiptUrl: '', previewDataUrl: '', uploading: false, fileName: '' };
+
+  const modal = document.createElement('div');
+  modal.id = 'modalBookingDepositPayment';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(30,10,20,0.62);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;';
+  modal.innerHTML = `
+    <div style="background:white;border-radius:22px;max-width:440px;width:100%;max-height:90vh;overflow-y:auto;padding:18px;border:2px solid #F6DDE4;box-shadow:0 16px 40px rgba(0,0,0,0.25);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:15.5px;font-weight:900;color:#491023;">💳 سداد مقدم الحجز ورفع الإثبات</h3>
+        <button type="button" onclick="document.getElementById('modalBookingDepositPayment')?.remove()" style="border:none;background:#FFF1F5;width:28px;height:28px;border-radius:50%;cursor:pointer;font-weight:900;">✕</button>
+      </div>
+
+      <div style="background:#FFF8FA;border:1px solid #F1D2DB;border-radius:14px;padding:10px 12px;font-size:11.5px;line-height:1.8;margin-bottom:10px;">
+        <div><strong>المشغل:</strong> ${b.salonName || salon.name || ''}</div>
+        <div><strong>سياسة المقدم:</strong> ${policyText}</div>
+        <div style="display:flex;justify-content:space-between;border-top:1px dashed #F1D2DB;margin-top:4px;padding-top:4px;">
+          <span>إجمالي الحجز: <strong>${totAmt} ريال</strong></span>
+          <span style="color:#FF5500;">المطلوب تحويله الآن: <strong>${reqDep} ريال</strong></span>
+        </div>
+        <div>المتبقي عند الحضور: <strong>${remAmt} ريال</strong></div>
+      </div>
+
+      ${!isConfigured ? `
+        <div style="background:#FEF2F2;border:1.5px solid #FECACA;border-radius:14px;padding:12px;color:#991B1B;font-size:12px;font-weight:800;text-align:center;">
+          ⚠️ بيانات التحويل البنكي الخاصة بهذا المشغل غير مكتملة حالياً، ولا يمكن إرسال إثبات دفع قبل ضبطها من المشغل.
+        </div>
+      ` : `
+        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;padding:10px 12px;font-size:11.5px;line-height:1.8;margin-bottom:12px;">
+          <div style="font-weight:900;color:#491023;margin-bottom:4px;">🏦 بيانات التحويل المعتمدة</div>
+          ${payDetails.bankName ? `<div>البنك: <strong>${payDetails.bankName}</strong></div>` : ''}
+          <div>اسم صاحب الحساب: <strong>${payDetails.accountHolder || '—'}</strong></div>
+          ${payDetails.iban ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:3px;">
+              <span>IBAN: <strong dir="ltr">${payDetails.iban}</strong></span>
+              <button type="button" class="btn-glow-outline" style="padding:2px 8px;font-size:10px;border-radius:8px;" onclick="copyPaymentField('${payDetails.iban}', 'رقم الآيبان')">نسخ IBAN 📋</button>
+            </div>
+          ` : ''}
+          ${payDetails.accountNumber ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:3px;">
+              <span>رقم الحساب: <strong dir="ltr">${payDetails.accountNumber}</strong></span>
+              <button type="button" class="btn-glow-outline" style="padding:2px 8px;font-size:10px;border-radius:8px;" onclick="copyPaymentField('${payDetails.accountNumber}', 'رقم الحساب')">نسخ الحساب 📋</button>
+            </div>
+          ` : ''}
+          ${payDetails.otherMethodDetails ? `<div>بيانات وسيلة الدفع: <strong>${payDetails.otherMethodDetails}</strong></div>` : ''}
+          ${payDetails.instructions ? `<div style="color:#9A3412;margin-top:4px;font-size:11px;">📌 ${payDetails.instructions}</div>` : ''}
+        </div>
+
+        <div style="border:1.5px dashed #F4C6D7;border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;background:#FFFDFE;">
+          <input type="file" id="bk_proof_file_inp" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="handleBookingProofFileSelect(this, '${b.id}', '${b.salonId || salon.id || 'taj_al_aroos'}', '${(b.customerPhone || '').replace(/'/g, '')}')">
+          <button type="button" class="btn-glow-outline" style="padding:8px 16px;font-size:12px;border-radius:12px;" onclick="document.getElementById('bk_proof_file_inp').click()">
+            📎 رفع إثبات الدفع
+          </button>
+          <div id="bk_proof_status" style="font-size:11px;color:var(--text-muted);margin-top:6px;">اختر صورة الإيصال (JPG / PNG / WEBP)</div>
+          <div id="bk_proof_preview_wrap" style="display:none;margin-top:8px;">
+            <img id="bk_proof_preview_img" src="" alt="معاينة الإثبات" style="max-width:100%;max-height:150px;border-radius:10px;border:1px solid #F1D2DB;object-fit:contain;">
+            <div style="margin-top:4px;">
+              <button type="button" style="border:none;background:none;color:#72082B;font-size:11px;font-weight:800;cursor:pointer;text-decoration:underline;" onclick="document.getElementById('bk_proof_file_inp').click()">تغيير الصورة</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="btn_submit_bk_proof" class="btn-glow" style="width:100%;padding:10px;border-radius:14px;font-size:13px;" onclick="submitBookingPaymentReceipt('${b.id}', ${reqDep})">
+          إرسال إثبات الدفع للمراجعة ✅
+        </button>
+      `}
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function handleBookingProofFileSelect(inputEl, bookingId, salonId, customerPhone) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (!allowed.includes((file.type || '').toLowerCase())) {
+    showToast('صيغة الملف غير مدعومة! يرجى اختيار صورة JPG أو PNG أو WEBP', 'danger');
+    inputEl.value = '';
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    showToast('حجم الصورة يتجاوز الحد الأقصى (10 ميجابايت)', 'danger');
+    inputEl.value = '';
+    return;
+  }
+  const statusEl = document.getElementById('bk_proof_status');
+  const wrapEl = document.getElementById('bk_proof_preview_wrap');
+  const imgEl = document.getElementById('bk_proof_preview_img');
+  if (statusEl) statusEl.textContent = 'جاري رفع صورة الإثبات إلى الخادم... ⏳';
+  window._bookingProofDraft = { bookingId, receiptUrl: '', uploading: true, fileName: file.name, customerPhone };
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const dataUrl = reader.result;
+    if (imgEl) imgEl.src = dataUrl;
+    if (wrapEl) wrapEl.style.display = 'block';
+    try {
+      const upRes = await apiRequest('/api/upload', 'POST', {
+        purpose: 'booking_receipt',
+        salonId,
+        bookingId,
+        customerPhone,
+        fileName: file.name,
+        fileType: file.type,
+        fileData: dataUrl
+      });
+      window._bookingProofDraft = {
+        bookingId,
+        receiptUrl: upRes.url,
+        uploading: false,
+        fileName: upRes.fileName,
+        customerPhone
+      };
+      if (statusEl) statusEl.innerHTML = '<span style="color:#15803D;font-weight:800;">✔ تم رفع صورة الإثبات بنجاح</span>';
+    } catch (err) {
+      window._bookingProofDraft = { bookingId, receiptUrl: '', uploading: false, fileName: '', customerPhone };
+      if (statusEl) statusEl.innerHTML = `<span style="color:#DC2626;font-weight:800;">❌ فشل الرفع: ${err.message}</span>`;
+      showToast(err.message, 'danger');
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
 async function submitBookingPaymentReceipt(bookingId, amount) {
+  const draft = window._bookingProofDraft || {};
+  if (draft.uploading) {
+    showToast('يرجى الانتظار حتى يكتمل رفع الصورة', 'warning');
+    return;
+  }
+  if (!draft.receiptUrl || draft.bookingId !== bookingId) {
+    showToast('يرجى رفع صورة إثبات الدفع أولاً قبل الإرسال', 'warning');
+    return;
+  }
   try {
     const res = await apiRequest(`/api/bookings/${encodeURIComponent(bookingId)}/payment-submit`, 'POST', {
       amount,
-      paymentMethod: 'bank_transfer'
+      paymentMethod: 'bank_transfer',
+      receiptUrl: draft.receiptUrl,
+      customerPhone: draft.customerPhone || ''
     });
     if (res.state) applyServerState(res.state);
-    showToast(`تم إرسال إشعار دفع مبلغ ${amount} ريال — الدفع في انتظار مراجعة المشغل ⏳`, 'info');
+    document.getElementById('modalBookingDepositPayment')?.remove();
+    window._bookingProofDraft = null;
+    showToast(`تم إرسال إثبات دفع مبلغ ${amount} ريال — الدفع في انتظار مراجعة المشغل ⏳`, 'info');
     renderAllViews();
   } catch (err) {
     showToast(err.message, 'danger');
-    if (err.message && err.message.includes('مغلق')) {
-      if (typeof loadBackendState === 'function') await loadBackendState();
-      renderAllViews();
-    }
   }
 }
 

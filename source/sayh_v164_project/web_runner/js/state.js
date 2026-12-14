@@ -328,6 +328,9 @@ function applyServerState(srv) {
   state.giftsPaused = !!srv.giftsPaused;
   state.salonOpen = srv.salonOpen !== false;
   state.isTestingMode = srv.isTestingMode !== false;
+  if (typeof window.refreshManualBookingModalIfOpen === 'function') {
+    window.refreshManualBookingModalIfOpen();
+  }
   state.activeOperatorSalonId = srv.activeOperatorSalonId || state.activeOperatorSalonId || 'taj_al_aroos';
 
   const cityEl = document.getElementById('currentCityLabel');
@@ -811,9 +814,18 @@ function selectStaffMember(name) {
   renderMobile();
 }
 
-function getCairoTodayInfo() {
+const DEFAULT_SALON_TIMEZONE = 'Asia/Riyadh';
+
+function getSalonTimezone(salonOrId) {
+  if (salonOrId && typeof salonOrId === 'object' && salonOrId.timezone) return salonOrId.timezone;
+  const sId = typeof salonOrId === 'string' ? salonOrId : (state.selectedSalonId || state.activeOperatorSalonId);
+  const salon = (state.salons || []).find(s => s.id === sId);
+  return (salon && salon.timezone) || DEFAULT_SALON_TIMEZONE;
+}
+
+function getZonedTodayInfo(timeZone = DEFAULT_SALON_TIMEZONE) {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo',
+    timeZone,
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hour12: false
   }).formatToParts(new Date());
@@ -825,18 +837,25 @@ function getCairoTodayInfo() {
     month: Number(m.month),
     day: Number(m.day),
     hour: Number(m.hour) % 24,
-    minute: Number(m.minute)
+    minute: Number(m.minute),
+    timezone: timeZone
   };
 }
 
-function getDynamic14DaysCairo() {
+function getCairoTodayInfo(salonOrTz = null) {
+  const tz = salonOrTz ? (salonOrTz.includes('/') ? salonOrTz : getSalonTimezone(salonOrTz)) : DEFAULT_SALON_TIMEZONE;
+  return getZonedTodayInfo(tz);
+}
+
+function getDynamic14DaysCairo(salonOrTz = null) {
+  const tz = salonOrTz ? (salonOrTz.includes('/') ? salonOrTz : getSalonTimezone(salonOrTz)) : DEFAULT_SALON_TIMEZONE;
   const daysAr = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-  const today = getCairoTodayInfo();
+  const today = getZonedTodayInfo(tz);
   const list = [];
   for (let offset = 0; offset < 14; offset++) {
     const dt = new Date(Date.UTC(today.year, today.month - 1, today.day + offset, 12, 0, 0));
-    const isoDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(dt);
+    const isoDate = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(dt);
     const day = daysAr[dt.getUTCDay()];
     const date = `${dt.getUTCDate()} ${monthsAr[dt.getUTCMonth()]}`;
     list.push({ isoDate, day, date, full: `${day} ${date}`, isToday: offset === 0 });
@@ -957,8 +976,8 @@ function navigateAdvanceDate(dir) {
   selectAdvanceDate(target.full, target.isoDate);
 }
 
-// Auto-refresh dates if midnight crosses in Africa/Cairo while page stays open
-state._lastCairoDayCheck = getCairoTodayInfo().isoDate;
+// Auto-refresh dates if midnight crosses in Asia/Riyadh while page stays open
+state._lastCairoDayCheck = getZonedTodayInfo(DEFAULT_SALON_TIMEZONE).isoDate;
 setInterval(() => {
   const curCairoDay = getCairoTodayInfo().isoDate;
   if (curCairoDay !== state._lastCairoDayCheck) {
@@ -2533,11 +2552,11 @@ async function changeOfferStatusApi(offerId, action, salonId) {
   }
 }
 
-async function featureOfferApi(offerId, salonId) {
+async function featureOfferApi(offerId, salonId, unfeature = false) {
   try {
-    const res = await apiRequest(`/api/offers/${encodeURIComponent(offerId)}/feature`, 'POST', { salonId });
+    const res = await apiRequest(`/api/offers/${encodeURIComponent(offerId)}/feature`, 'POST', { salonId, unfeature: !!unfeature });
     if (res.state) applyServerState(res.state);
-    showToast('تم اختيار العرض كعرض مميز وحيد للمشغل 👑', 'success');
+    showToast(unfeature ? 'تم إلغاء تمييز العرض' : 'تم اختيار العرض كعرض مميز وحيد للمشغل 👑', 'success');
     renderAllViews();
     return res;
   } catch (err) {

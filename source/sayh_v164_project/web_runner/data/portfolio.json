@@ -1,1 +1,68 @@
-[]
+[
+  {
+    "id": "pf_1",
+    "salonId": "taj_al_aroos",
+    "salonName": "تاج العروس",
+    "type": "image",
+    "title": "تصفيف وتسريحة شعر عروس كلاسيكية فاخرة",
+    "url": "assets/extracted/salon_gallery_main.jpg",
+    "thumbnail": "assets/extracted/salon_gallery_main.jpg",
+    "status": "approved",
+    "rejectionReason": "",
+    "createdAt": "2026-11-20T10:00:00Z",
+    "reviewedAt": "2026-11-20T10:30:00Z",
+    "reviewedBy": "أستاذ عبدالله (مالك التطبيق)"
+  },
+  {
+    "id": "pf_2",
+    "salonId": "taj_al_aroos",
+    "salonName": "تاج العروس",
+    "type": "image",
+    "title": "جلسة منكير وبديكير سبا متكاملة",
+    "url": "assets/extracted/salon_taj_al_aroos.jpg",
+    "thumbnail": "assets/extracted/salon_taj_al_aroos.jpg",
+    "status": "approved",
+    "rejectionReason": "",
+    "createdAt": "2026-11-21T11:00:00Z",
+    "reviewedAt": "2026-11-21T11:30:00Z",
+    "reviewedBy": "أستاذ عبدالله (مالك التطبيق)"
+  },
+  {
+    "id": "pf_4",
+    "salonId": "taj_al_aroos",
+    "salonName": "تاج العروس",
+    "type": "image",
+    "title": "مكياج سهرة فاخر بالدرجات المخملية",
+    "url": "assets/extracted/service_card_spa.jpg",
+    "thumbnail": "assets/extracted/service_card_spa.jpg",
+    "status": "pending",
+    "rejectionReason": "",
+    "createdAt": "2026-11-28T09:30:00Z"
+  },
+  {
+    "id": "pf_5",
+    "salonId": "qasr_zumurrud",
+    "salonName": "قصر الزمرد",
+    "type": "image",
+    "title": "صبغة وتفتيح شعر احترافي مع معالج فيتامين",
+    "url": "assets/extracted/salon_qasr_zumurrud.jpg",
+    "thumbnail": "assets/extracted/salon_qasr_zumurrud.jpg",
+    "status": "pending",
+    "rejectionReason": "",
+    "createdAt": "2026-11-28T10:15:00Z"
+  },
+  {
+    "id": "pf_6",
+    "salonId": "jamilati",
+    "salonName": "جميلتي",
+    "type": "image",
+    "title": "تصميم أظافر جل ارت عصري",
+    "url": "assets/extracted/service_card_manicure.jpg",
+    "thumbnail": "assets/extracted/service_card_manicure.jpg",
+    "status": "rejected",
+    "rejectionReason": "جودة الصورة غير واضحة بما يكفي لمعايير النشر في التطبيق",
+    "createdAt": "2026-11-27T16:00:00Z",
+    "reviewedAt": "2026-11-27T17:00:00Z",
+    "reviewedBy": "أستاذ عبدالله (مالك التطبيق)"
+  }
+]

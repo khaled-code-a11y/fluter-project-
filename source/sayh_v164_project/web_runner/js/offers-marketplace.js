@@ -114,7 +114,7 @@ function getLiveEligibleOffers(ignoreFilters = false) {
 
   // Category filter
   if (ui.category === 'featured') {
-    list = list.filter(o => !!o.isFeatured || String(o.plan || '').toLowerCase() === 'pro');
+    list = list.filter(o => !!o.isFeatured);
   } else if (ui.category === 'top_savings') {
     list = list.slice().sort((a, b) => getOfferDiscountPercent(b) - getOfferDiscountPercent(a) || getOfferSavingsAmount(b) - getOfferSavingsAmount(a));
   } else if (ui.category === 'nearby') {
@@ -406,11 +406,11 @@ function renderOffersMarketplaceSection() {
   const serviceCats = getDynamicServiceCategories(allLiveInCity);
   const cities = Array.from(new Set((state.salons || []).map(s => s.city).filter(Boolean)));
 
-  // Hero Spotlight = strongest featured or highest-discount offer
+  // Hero Spotlight = exclusive featured offer or highest-discount offer
   const heroOffer = filteredOffers.find(o => o.isFeatured) || filteredOffers[0] || null;
-  const featuredOffers = filteredOffers.filter(o => (o.isFeatured || String(o.plan || '').toLowerCase() === 'pro') && (!heroOffer || o.id !== heroOffer.id));
+  const featuredOffers = filteredOffers.filter(o => !!o.isFeatured && (!heroOffer || o.id !== heroOffer.id));
   const featuredIds = new Set(featuredOffers.map(o => o.id));
-  if (heroOffer) {
+  if (heroOffer && filteredOffers.length > 1) {
     featuredIds.add(heroOffer.id);
   }
   const gridOffers = filteredOffers.filter(o => !featuredIds.has(o.id));

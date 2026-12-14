@@ -21,10 +21,10 @@
     "bio": "مشغل وسبا تاج العروس النسائي — خدمات تجميل، تصفيف شعر، بديكير ومنكير وعناية متكاملة.",
     "isTemporarilyClosed": false,
     "depositPolicy": {
-      "type": "fixed",
-      "amount": 50,
+      "type": "none",
+      "amount": 0,
       "percentage": 0,
-      "updatedAt": "2026-12-03T23:38:49.105Z"
+      "updatedAt": "2026-12-14T22:03:13.981Z"
     },
     "subscription": {
       "accountType": "workshop",
@@ -34,7 +34,19 @@
       "endDate": "2027-01-02T20:44:56.130Z",
       "updatedAt": "2026-12-03T20:44:56.130Z"
     },
-    "holidays": []
+    "holidays": [],
+    "paymentSettings": {
+      "requireDeposit": false,
+      "paymentMethod": "bank_transfer",
+      "accountHolder": "",
+      "bankName": "",
+      "iban": "",
+      "accountNumber": "",
+      "otherMethodDetails": "",
+      "instructions": "",
+      "updatedAt": "2026-12-14T22:03:13.982Z"
+    },
+    "timezone": "Asia/Riyadh"
   },
   {
     "id": "qasr_zumurrud",
@@ -42,8 +54,8 @@
     "type": "صالون نسائي",
     "city": "الخرج",
     "district": "حي الأندلس",
-    "plan": "vip",
-    "badge": "💎",
+    "plan": "pro",
+    "badge": "👑",
     "hasEmbeddedBadge": true,
     "image": "assets/extracted/salon_qasr_zumurrud.jpg",
     "gallery": "assets/extracted/salon_qasr_zumurrud.jpg",
@@ -58,13 +70,31 @@
     "bio": "قصر الزمرد للتجميل والعناية بالبشرة والشعر — أحدث تجهيزات السبا والاسترخاء.",
     "subscription": {
       "accountType": "workshop",
-      "plan": "vip",
+      "plan": "pro",
       "status": "active",
-      "startDate": "2026-12-03T20:44:56.130Z",
-      "endDate": "2027-01-02T20:44:56.130Z",
-      "updatedAt": "2026-12-03T20:44:56.130Z"
+      "startDate": "2026-12-14T22:37:03.755Z",
+      "endDate": "2027-01-13T22:37:03.755Z",
+      "updatedAt": "2026-12-14T22:37:03.755Z"
     },
-    "isTemporarilyClosed": false
+    "isTemporarilyClosed": false,
+    "depositPolicy": {
+      "type": "fixed",
+      "amount": 50,
+      "percentage": 0,
+      "updatedAt": "2026-12-14T22:05:36.142Z"
+    },
+    "paymentSettings": {
+      "requireDeposit": true,
+      "paymentMethod": "bank_transfer",
+      "accountHolder": "خالد",
+      "bankName": "الاهلى",
+      "iban": "0155936885877",
+      "accountNumber": "",
+      "otherMethodDetails": "فودافون كاش",
+      "instructions": "ادفع فورى",
+      "updatedAt": "2026-12-14T22:05:36.143Z"
+    },
+    "timezone": "Asia/Riyadh"
   },
   {
     "id": "mirat_sharq",
@@ -93,7 +123,8 @@
       "startDate": "2026-12-03T20:44:56.131Z",
       "endDate": "2027-01-02T20:44:56.131Z",
       "updatedAt": "2026-12-03T20:44:56.131Z"
-    }
+    },
+    "timezone": "Asia/Riyadh"
   },
   {
     "id": "jamilati",
@@ -122,6 +153,7 @@
       "startDate": "2026-12-03T20:44:56.131Z",
       "endDate": "2027-01-02T20:44:56.131Z",
       "updatedAt": "2026-12-03T20:44:56.131Z"
-    }
+    },
+    "timezone": "Asia/Riyadh"
   }
 ]

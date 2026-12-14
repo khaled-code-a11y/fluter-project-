@@ -19,7 +19,7 @@ function getCairoDateString(dateInput) {
   const d = dateInput ? new Date(dateInput) : new Date();
   if (isNaN(d.getTime())) return getCairoDateString();
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo',
+    timeZone: 'Asia/Riyadh',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
@@ -758,11 +758,11 @@ function renderReceptionDashboard() {
                     ` : `<div style="font-size:10.5px; color:#9A3412; margin-bottom:6px;">🔒 تحديد أيام وساعات العروض متاح في باقة <strong>VIP</strong> فأعلى</div>`}
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                       <div style="display:flex; gap:10px; align-items:center; font-size:11px;">
-                        <label style="display:flex; align-items:center; gap:4px;">
-                          <input type="checkbox" id="rec_offer_weekly" ${canWeeklyRec ? '' : 'disabled'}>
+                        <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+                          <input type="checkbox" id="rec_offer_weekly" ${canWeeklyRec ? '' : 'disabled'} onchange="const w=document.getElementById('rec_offer_weekly_days_wrap');if(w)w.style.display=this.checked?'flex':'none';">
                           <span>تكرار أسبوعي ${canWeeklyRec ? '(PRO)' : '🔒 PRO'}</span>
                         </label>
-                        <label style="display:flex; align-items:center; gap:4px;">
+                        <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
                           <input type="checkbox" id="rec_offer_featured" ${canFeature ? '' : 'disabled'}>
                           <span>عرض مميز وحيد ${canFeature ? '(PRO)' : '🔒 PRO'}</span>
                         </label>
@@ -771,6 +771,17 @@ function renderReceptionDashboard() {
                         حفظ ونشر العرض ✨
                       </button>
                     </div>
+                    ${canWeeklyRec ? `
+                      <div id="rec_offer_weekly_days_wrap" style="display:none; align-items:center; gap:6px; flex-wrap:wrap; margin-top:8px; padding:8px 10px; background:#FFFDF9; border:1px dashed #E9B949; border-radius:10px; font-size:11px;">
+                        <span style="font-weight:800; color:#92400E;">🔁 أيام التكرار الأسبوعي:</span>
+                        ${['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'].map((dName, dIdx) => `
+                          <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; background:white; padding:2px 7px; border-radius:8px; border:1px solid #FDE68A;">
+                            <input type="checkbox" class="rec-offer-day-cb" value="${dIdx}" checked>
+                            <span>${dName}</span>
+                          </label>
+                        `).join('')}
+                      </div>
+                    ` : ''}
                   </div>
 
                   <!-- Offers List -->
@@ -782,7 +793,7 @@ function renderReceptionDashboard() {
                         : st === 'scheduled' ? { t: '🗓️ مجدول', bg: '#E0F2FE', c: '#0369A1' }
                         : st === 'expired' ? { t: '⌛ منتهي', bg: '#F1F5F9', c: '#475569' }
                         : { t: '✅ نشط', bg: '#DCFCE7', c: '#15803D' };
-                      const cairoFmt = iso => iso ? new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+                      const cairoFmt = iso => iso ? new Date(iso).toLocaleString('ar-EG', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
                       return `
                         <div style="background:white; border:1.5px solid ${o.isFeatured ? '#F59E0B' : '#F1D2DB'}; border-radius:14px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                           <div>
@@ -796,9 +807,10 @@ function renderReceptionDashboard() {
                               ${o.expiresAt ? ` • ينتهي: ${cairoFmt(o.expiresAt)}` : ''}
                             </div>
                             <div style="font-size:10.5px; color:#475569; margin-top:2px;">
-                              ${st === 'scheduled' && o.startAt ? `⏰ موعد النشر القادم (توقيت القاهرة): <strong style="color:#0369A1;">${cairoFmt(o.startAt)}</strong>` : ''}
+                              ${st === 'scheduled' && o.startAt ? `⏰ موعد النشر القادم (توقيت السعودية): <strong style="color:#0369A1;">${cairoFmt(o.startAt)}</strong>` : ''}
                               ${st === 'active' ? `📅 تاريخ النشر الفعلي: <strong style="color:#15803D;">${cairoFmt(o.publishedAt || o.startAt)}</strong>` : ''}
                               ${st === 'expired' && o.expiresAt ? `⌛ انتهى في: <strong>${cairoFmt(o.expiresAt)}</strong>` : ''}
+                              ${o.weeklyRecurring ? `<div style="margin-top:2px; color:#92400E;">🔁 تكرار أسبوعي: <strong>${(Array.isArray(o.recurringDays) && o.recurringDays.length ? o.recurringDays : [0,1,2,3,4,5,6]).map(d => dayLabels[Number(d)] || d).join('، ')}</strong></div>` : ''}
                             </div>
                           </div>
                           <div style="display:flex; gap:5px; flex-wrap:wrap;">
@@ -807,7 +819,8 @@ function renderReceptionDashboard() {
                                 ? `<button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px;" onclick="changeOfferStatusApi('${o.id}','reactivate','${currentSalon.id}')">▶️ إعادة تفعيل</button>`
                                 : (st !== 'expired' ? `<button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px;" onclick="changeOfferStatusApi('${o.id}','pause','${currentSalon.id}')">⏸️ إيقاف مؤقت</button>` : ''))}
                               ${canEditOffer ? `<button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px;" onclick="promptEditOffer('${o.id}','${currentSalon.id}')">${st === 'scheduled' ? '✏️ تعديل الموعد/العرض' : '✏️ تعديل'}</button>` : ''}
-                              ${canFeature && !o.isFeatured && st !== 'expired' ? `<button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px; border-color:#F59E0B; color:#B45309;" onclick="featureOfferApi('${o.id}','${currentSalon.id}')">👑 تمييز</button>` : ''}
+                              ${canFeature && o.isFeatured ? `<button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px; border-color:#F59E0B; background:#FEF3C7; color:#92400E;" onclick="featureOfferApi('${o.id}','${currentSalon.id}',true)">⭐ إلغاء التمييز</button>` : ''}
+                              ${canFeature && !o.isFeatured && st !== 'expired' && st !== 'paused' ? `<button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px; border-color:#F59E0B; color:#B45309;" onclick="featureOfferApi('${o.id}','${currentSalon.id}',false)">👑 تمييز</button>` : ''}
                               <button type="button" class="btn-glow-outline" style="padding:4px 8px; font-size:10px; border-color:#EF4444; color:#B91C1C;" onclick="changeOfferStatusApi('${o.id}','cancel_permanently','${currentSalon.id}')">${st === 'scheduled' ? '🚫 إلغاء الجدولة' : '🚫 إلغاء نهائي'}</button>
                             ` : ''}
                           </div>
@@ -1051,15 +1064,20 @@ function renderReceptionDashboard() {
                 </button>
               </div>
 
-              <!-- Deposit / Prepayment Policy Section (سياسة الدفع المسبق) -->
+              <!-- Deposit / Prepayment Policy & Payment Receiving Settings -->
               ${(() => {
                 const dp = state._draftDepositPolicy && state._draftDepositPolicy.salonId === currentSalon.id
                   ? state._draftDepositPolicy
-                  : { salonId: currentSalon.id, ...(currentSalon.depositPolicy || { type: 'none', amount: 0, percentage: 0 }) };
+                  : {
+                      salonId: currentSalon.id,
+                      ...(currentSalon.depositPolicy || { type: 'none', amount: 0, percentage: 0 }),
+                      ...(currentSalon.paymentSettings || {})
+                    };
+                const payMethod = dp.paymentMethod || 'bank_transfer';
                 return `
                 <div style="background: white; border: 1.5px solid #FED7AA; border-radius: 16px; padding: 14px;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <strong style="font-size: 13.5px; color: #4B071D;">💳 سياسة الدفع المسبق (${currentSalon.name})</strong>
+                    <strong style="font-size: 13.5px; color: #4B071D;">💳 إعدادات المقدم واستقبال المدفوعات (${currentSalon.name})</strong>
                     <span style="font-size: 10.5px; color: #9A3412; font-weight: 800;">تُطبق على الحجوزات الجديدة فقط</span>
                   </div>
                   <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;">
@@ -1069,7 +1087,7 @@ function renderReceptionDashboard() {
                       { id: 'percentage', label: 'نسبة مئوية %' },
                       { id: 'full', label: 'دفع كامل 100%' }
                     ].map(opt => `
-                      <button type="button" onclick="state._draftDepositPolicy={salonId:'${currentSalon.id}', type:'${opt.id}', amount:${dp.amount || 0}, percentage:${dp.percentage || 0}}; renderReceptionDashboard();"
+                      <button type="button" onclick="state._draftDepositPolicy={...${JSON.stringify({ ...dp, salonId: currentSalon.id }).replace(/"/g, '&quot;')}, type:'${opt.id}'}; renderReceptionDashboard();"
                         style="padding: 7px 6px; border-radius: 10px; font-size: 11px; font-weight: 800; cursor: pointer; border: 1.5px solid ${dp.type === opt.id ? '#FF5500' : '#F1D2DB'}; background: ${dp.type === opt.id ? 'linear-gradient(135deg, #FFAC13, #FF4900)' : '#FFF9F7'}; color: ${dp.type === opt.id ? 'white' : '#2D0C1E'};">
                         ${opt.label}
                       </button>
@@ -1088,8 +1106,34 @@ function renderReceptionDashboard() {
                         style="width: 100%; padding: 8px 10px; border: 1.5px solid #F1D2DB; border-radius: 10px; font-size: 13px; font-weight: 800; box-sizing: border-box;">
                     </div>
                   ` : ''}
+
+                  ${dp.type !== 'none' ? `
+                    <div style="background: #FFF9FB; border: 1px solid #F1D2DB; border-radius: 12px; padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;">
+                      <div style="font-size: 12px; font-weight: 900; color: #491023;">🏦 بيانات استقبال التحويل والمقدم</div>
+                      <div>
+                        <label style="font-size: 11px; font-weight: 800; display: block; margin-bottom: 3px;">وسيلة الدفع المتاحة:</label>
+                        <select id="ws_pay_method_inp" class="form-control" style="border-radius: 10px; font-size: 12px;" onchange="if(!state._draftDepositPolicy) state._draftDepositPolicy={salonId:'${currentSalon.id}',type:'${dp.type}'}; state._draftDepositPolicy.paymentMethod=this.value;">
+                          <option value="bank_transfer" ${payMethod==='bank_transfer'?'selected':''}>تحويل بنكي (IBAN / رقم حساب)</option>
+                          <option value="stc_pay" ${payMethod==='stc_pay'?'selected':''}>محفظة STC Pay</option>
+                          <option value="mada" ${payMethod==='mada'?'selected':''}>تحويل / مدى</option>
+                          <option value="other" ${payMethod==='other'?'selected':''}>وسيلة دفع أخرى</option>
+                        </select>
+                      </div>
+                      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <input id="ws_pay_holder_inp" class="form-control" placeholder="اسم صاحب الحساب *" value="${dp.accountHolder || ''}" style="border-radius: 10px; font-size: 11.5px;">
+                        <input id="ws_pay_bank_inp" class="form-control" placeholder="اسم البنك (اختياري لغير البنكي)" value="${dp.bankName || ''}" style="border-radius: 10px; font-size: 11.5px;">
+                      </div>
+                      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <input id="ws_pay_iban_inp" class="form-control" placeholder="رقم الآيبان (IBAN)" value="${dp.iban || ''}" style="border-radius: 10px; font-size: 11.5px; direction: ltr; text-align: right;">
+                        <input id="ws_pay_acc_inp" class="form-control" placeholder="رقم الحساب (اختياري)" value="${dp.accountNumber || ''}" style="border-radius: 10px; font-size: 11.5px; direction: ltr; text-align: right;">
+                      </div>
+                      <input id="ws_pay_other_inp" class="form-control" placeholder="بيانات وسيلة دفع أخرى (مثل رقم محفظة STC Pay)" value="${dp.otherMethodDetails || ''}" style="border-radius: 10px; font-size: 11.5px;">
+                      <input id="ws_pay_notes_inp" class="form-control" placeholder="تعليمات إضافية للعميل عند التحويل (اختياري)" value="${dp.instructions || ''}" style="border-radius: 10px; font-size: 11.5px;">
+                    </div>
+                  ` : ''}
+
                   <button type="button" class="btn-glow" style="width: 100%; padding: 9px; font-size: 12.5px;" onclick="saveWorkshopDepositPolicy('${currentSalon.id}', '${dp.type}')">
-                    حفظ سياسة الدفع المسبق 💾
+                    حفظ سياسة المقدم وبيانات الدفع 💾
                   </button>
                 </div>`;
               })()}
@@ -1525,9 +1569,27 @@ function renderReceptionDashboard() {
                 const reqDep = Number(selectedItem.requiredDeposit || 0);
                 const paidAmt = Number(selectedItem.amountPaid || 0);
                 const remAmt = selectedItem.remainingAmount !== undefined ? Number(selectedItem.remainingAmount) : Math.max(0, totAmt - paidAmt);
-                const pStatus = selectedItem.paymentStatus || 'unpaid';
-                const pLabel = pStatus === 'paid' ? 'تم دفع كامل المبلغ ✅' : (pStatus === 'partially_paid' ? 'تم دفع جزء من المبلغ 💳' : (pStatus === 'pending_verification' ? 'الدفع في انتظار المراجعة ⏳' : (pStatus === 'refunded' ? 'تم رد المبلغ ↩️' : 'لم يتم الدفع')));
-                const pStyle = pStatus === 'paid' ? 'background:#DCFCE7; color:#15803D;' : (pStatus === 'partially_paid' ? 'background:#E0F2FE; color:#0369A1;' : (pStatus === 'pending_verification' ? 'background:#FFEDD5; color:#C2410C;' : (pStatus === 'refunded' ? 'background:#F1F5F9; color:#475569;' : 'background:#FEF3C7; color:#B45309;')));
+                const pStatus = selectedItem.paymentStatus || 'not_required';
+                const isVerified = pStatus === 'paid_verified' || pStatus === 'paid';
+                const isPendingReview = pStatus === 'payment_pending_review' || pStatus === 'pending_verification';
+                const isRejectedPay = pStatus === 'payment_rejected';
+                const pLabel = isVerified ? 'تم تأكيد الدفع ✅'
+                  : (pStatus === 'partially_paid' ? 'تم دفع جزء من المبلغ 💳'
+                  : (isPendingReview ? 'إثبات دفع بانتظار المراجعة ⏳'
+                  : (isRejectedPay ? 'تم رفض إثبات الدفع ❌'
+                  : (pStatus === 'refund_pending' || pStatus === 'refunded' ? 'بانتظار/تم الاسترداد ↩️'
+                  : (reqDep > 0 ? 'بانتظار دفع المقدم 💳' : 'لا يتطلب مقدم')))));
+                const pStyle = isVerified ? 'background:#DCFCE7; color:#15803D;'
+                  : (pStatus === 'partially_paid' ? 'background:#E0F2FE; color:#0369A1;'
+                  : (isPendingReview ? 'background:#FFEDD5; color:#C2410C;'
+                  : (isRejectedPay ? 'background:#FEE2E2; color:#B91C1C;'
+                  : (pStatus === 'refund_pending' || pStatus === 'refunded' ? 'background:#F1F5F9; color:#475569;'
+                  : 'background:#FEF3C7; color:#B45309;'))));
+                const rawProof = selectedItem.receiptUrl || selectedItem.transferImage || selectedItem.receiptImage || '';
+                const protectedProofSrc = rawProof
+                  ? (rawProof.startsWith('/api/booking-receipts/') ? `${rawProof}?role=operator&salonId=${encodeURIComponent(currentSalon.id)}` : rawProof)
+                  : '';
+                const snapPay = selectedItem.paymentPolicySnapshot?.paymentDetails || null;
                 return `
                 <div style="background: white; border: 1.5px solid #FED7AA; border-radius: 16px; padding: 10px 14px; margin-bottom: 12px;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -1545,28 +1607,37 @@ function renderReceptionDashboard() {
                     <div><span style="color:#8A526E; display:block;">المدفوع فعلياً</span><strong style="color:#15803D; font-size:13px;">${paidAmt} ر</strong></div>
                     <div><span style="color:#8A526E; display:block;">المتبقي</span><strong style="color:#E11D48; font-size:13px;">${remAmt} ر</strong></div>
                   </div>
-                  ${(selectedItem.transferImage || selectedItem.receiptImage) ? `
-                    <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #F4E2E7;">
-                      <div style="font-size: 10.5px; font-weight: 800; color: #8A526E; margin-bottom: 4px;">صورة إيصال التحويل البنكي:</div>
-                      <img src="${selectedItem.transferImage || selectedItem.receiptImage}" data-src="${selectedItem.transferImage || selectedItem.receiptImage}" alt="إيصال التحويل" style="width: 100%; max-height: 90px; border-radius: 10px; object-fit: contain; cursor: zoom-in; border: 1px solid #FED7AA; background: #FFF9F7;" onclick="event.stopPropagation(); openReceiptLightbox(this.getAttribute('data-src'), 'إيصال التحويل البنكي')">
+                  ${snapPay && snapPay.accountHolder ? `
+                    <div style="margin-top: 6px; padding: 6px 8px; border-radius: 10px; background: #FFF9FB; border: 1px solid #F4DCE4; font-size: 10.5px; color: #491023;">
+                      <strong>بيانات الدفع وقت الحجز:</strong> ${snapPay.bankName || 'تحويل'} — ${snapPay.accountHolder} ${snapPay.iban ? `• IBAN: <span dir="ltr">${snapPay.iban}</span>` : (snapPay.accountNumber ? `• حساب: ${snapPay.accountNumber}` : '')}
                     </div>
                   ` : ''}
-                  ${(pStatus === 'pending_verification' || (remAmt > 0 && selectedItem.status !== 'rejected' && selectedItem.status !== 'cancelled')) ? `
-                    <div style="display: flex; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #F4E2E7;">
-                      ${pStatus === 'pending_verification' ? `
-                        <button type="button" class="btn-glow" style="flex: 1.4; padding: 6px 10px; font-size: 11px; background: #16A34A;" onclick="confirmBookingPaymentInReception('${selectedItem.id}', true, ${selectedItem.pendingPaymentAmount || reqDep || remAmt})">
-                          تأكيد استلام (${selectedItem.pendingPaymentAmount || reqDep || remAmt} ر) ✔
-                        </button>
-                        <button type="button" class="btn-glow-outline" style="flex: 1; padding: 6px 8px; font-size: 11px; color: #DC2626;" onclick="confirmBookingPaymentInReception('${selectedItem.id}', false, 0)">
-                          لم يصل المبلغ ✖
-                        </button>
+                  ${selectedItem.paymentProofSubmittedAt ? `<div style="font-size:10px; color:var(--text-muted); margin-top:4px;">وقت إرسال الإثبات: <strong>${new Date(selectedItem.paymentProofSubmittedAt).toLocaleString('ar-EG', { timeZone: 'Asia/Riyadh' })}</strong></div>` : ''}
+                  ${selectedItem.paymentReviewedBy ? `<div style="font-size:10px; color:#15803D; margin-top:2px;">راجعه: <strong>${selectedItem.paymentReviewedBy}</strong> (${selectedItem.paymentReviewedAt ? new Date(selectedItem.paymentReviewedAt).toLocaleString('ar-EG', { timeZone: 'Asia/Riyadh' }) : ''})</div>` : ''}
+                  ${selectedItem.paymentRejectionReason ? `<div style="font-size:10.5px; color:#B91C1C; margin-top:3px; font-weight:800;">سبب الرفض: ${selectedItem.paymentRejectionReason}</div>` : ''}
+                  ${protectedProofSrc ? `
+                    <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #F4E2E7;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #8A526E; margin-bottom: 4px;">صورة إثبات التحويل البنكي:</div>
+                      <img src="${protectedProofSrc}" data-src="${protectedProofSrc}" alt="إثبات التحويل" style="width: 100%; max-height: 110px; border-radius: 10px; object-fit: contain; cursor: zoom-in; border: 1px solid #FED7AA; background: #FFF9F7;" onclick="event.stopPropagation(); openReceiptLightbox(this.getAttribute('data-src'), 'إثبات التحويل البنكي — ${selectedItem.code || selectedItem.id}')">
+                    </div>
+                  ` : ''}
+                  ${(isPendingReview || (remAmt > 0 && !isVerified && selectedItem.status !== 'rejected' && selectedItem.status !== 'cancelled')) ? `
+                    <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #F4E2E7;">
+                      ${isPendingReview ? `
+                        <div style="display: flex; gap: 6px;">
+                          <button type="button" class="btn-glow" style="flex: 1.4; padding: 7px 10px; font-size: 11.5px; background: #16A34A;" onclick="confirmBookingPaymentInReception('${selectedItem.id}', true, ${selectedItem.pendingPaymentAmount || reqDep || remAmt})">
+                            قبول الدفع (${selectedItem.pendingPaymentAmount || reqDep || remAmt} ر) ✔
+                          </button>
+                          <button type="button" class="btn-glow-outline" style="flex: 1; padding: 7px 8px; font-size: 11.5px; color: #DC2626; border-color: #FECACA;" onclick="rejectBookingPaymentInReception('${selectedItem.id}')">
+                            رفض الدفع ✖
+                          </button>
+                        </div>
+                        <input type="text" id="rec_pay_reject_reason_${selectedItem.id}" class="form-control" placeholder="اكتب سبب رفض الإثبات (مطلوب عند الرفض)..." style="border-radius: 10px; font-size: 11px;">
                       ` : reqDep > 0 && paidAmt < reqDep ? `
-                        <button type="button" class="btn-glow-outline" style="flex: 1; padding: 5px 10px; font-size: 11px; color: #15803D; border-color: #86EFAC;" onclick="confirmBookingPaymentInReception('${selectedItem.id}', true, ${reqDep - paidAmt})">
-                          تأكيد استلام المقدم (${reqDep - paidAmt} ر) 💳
-                        </button>
+                        <div style="font-size: 10.5px; color: #9A3412; font-weight: 800; text-align: center;">⏳ بانتظار رفع العميلة لإثبات دفع المقدم (${reqDep} ر) قبل الاعتماد</div>
                       ` : `
-                        <button type="button" class="btn-glow-outline" style="flex: 1; padding: 5px 10px; font-size: 11px; color: #15803D; border-color: #86EFAC;" onclick="confirmBookingPaymentInReception('${selectedItem.id}', true, ${remAmt})">
-                          تأكيد دفع المتبقي (${remAmt} ر) ✅
+                        <button type="button" class="btn-glow-outline" style="flex: 1; padding: 5px 10px; font-size: 11px; color: #15803D; border-color: #86EFAC;" onclick="confirmBookingPaymentInReception('${selectedItem.id}', true, ${remAmt}, true)">
+                          تأكيد استلام المتبقي نقداً/بالفرع (${remAmt} ر) ✅
                         </button>
                       `}
                     </div>
@@ -3153,7 +3224,7 @@ function renderOwnerDashboard() {
               const schedCnt = allOffers.filter(o => (o.computedStatus || o.status) === 'scheduled').length;
               const activeCnt = allOffers.filter(o => (o.computedStatus || o.status) === 'active').length;
               const expCnt = allOffers.filter(o => (o.computedStatus || o.status) === 'expired').length;
-              const cairoFmt = iso => iso ? new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+              const cairoFmt = iso => iso ? new Date(iso).toLocaleString('ar-EG', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
               return `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
                   <div>
@@ -3404,7 +3475,7 @@ function renderOwnerDashboard() {
                     ${selectedSub.reviewedBy ? `
                       <div style="margin-top: 6px; padding: 6px 8px; background: #F8FAFC; border-radius: 8px; font-size: 10.5px; line-height: 1.6;">
                         <div>تمت المراجعة بواسطة: <strong>${selectedSub.reviewedBy}</strong></div>
-                        ${selectedSub.reviewedAt ? `<div>تاريخ القرار: <strong>${new Date(selectedSub.reviewedAt).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</strong></div>` : ''}
+                        ${selectedSub.reviewedAt ? `<div>تاريخ القرار: <strong>${new Date(selectedSub.reviewedAt).toLocaleString('ar-EG', { timeZone: 'Asia/Riyadh' })}</strong></div>` : ''}
                         ${selectedSub.rejectionReason ? `<div style="color:#B91C1C;">سبب الرفض: <strong>${selectedSub.rejectionReason}</strong></div>` : ''}
                       </div>
                     ` : ''}
@@ -3695,30 +3766,68 @@ async function saveWorkshopDepositPolicy(salonId, type) {
     showToast('يرجى إدخال نسبة مئوية صحيحة بين 1% و 100%', 'danger');
     return;
   }
+  const paymentSettings = type === 'none' ? { requireDeposit: false } : {
+    requireDeposit: true,
+    paymentMethod: document.getElementById('ws_pay_method_inp')?.value || dp.paymentMethod || 'bank_transfer',
+    accountHolder: (document.getElementById('ws_pay_holder_inp')?.value ?? dp.accountHolder ?? '').trim(),
+    bankName: (document.getElementById('ws_pay_bank_inp')?.value ?? dp.bankName ?? '').trim(),
+    iban: (document.getElementById('ws_pay_iban_inp')?.value ?? dp.iban ?? '').trim(),
+    accountNumber: (document.getElementById('ws_pay_acc_inp')?.value ?? dp.accountNumber ?? '').trim(),
+    otherMethodDetails: (document.getElementById('ws_pay_other_inp')?.value ?? dp.otherMethodDetails ?? '').trim(),
+    instructions: (document.getElementById('ws_pay_notes_inp')?.value ?? dp.instructions ?? '').trim()
+  };
   try {
     const res = await apiRequest('/api/reception/settings', 'POST', {
       salonId,
-      depositPolicy: { type, amount, percentage }
+      depositPolicy: { type, amount, percentage },
+      paymentSettings
     });
     if (res.state) applyServerState(res.state);
     state._draftDepositPolicy = null;
-    showToast('تم حفظ سياسة الدفع المسبق بنجاح (تُطبق على الحجوزات الجديدة فقط) ✅', 'success');
+    showToast('تم حفظ سياسة المقدم وبيانات استقبال الدفع بنجاح ✅', 'success');
     renderAllViews();
   } catch (err) {
     showToast(err.message, 'danger');
   }
 }
 
-async function confirmBookingPaymentInReception(bookingId, received, paidAmount) {
+async function confirmBookingPaymentInReception(bookingId, received, paidAmount, manualCashOverride = false) {
+  if (received && !confirm(`هل تؤكد استلام مبلغ ${paidAmount} ريال واعتماد الحجز؟`)) return;
   try {
     const salonId = state.activeOperatorSalonId || 'taj_al_aroos';
     const res = await apiRequest(`/api/bookings/${encodeURIComponent(bookingId)}/payment-confirm`, 'POST', {
       salonId,
       received,
-      paidAmount
+      action: received ? 'approve' : 'reject',
+      paidAmount,
+      manualCashOverride,
+      reviewedBy: 'موظف الاستقبال'
     });
     if (res.state) applyServerState(res.state);
-    showToast(received ? `تم تأكيد استلام الدفع (${paidAmount} ريال) بنجاح ✅` : 'تم تسجيل عدم استلام الدفع ⚠️', received ? 'success' : 'warning');
+    showToast(`تم تأكيد استلام الدفع (${paidAmount} ريال) واعتماد الحجز بنجاح ✅`, 'success');
+    renderAllViews();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+}
+
+async function rejectBookingPaymentInReception(bookingId) {
+  const reason = (document.getElementById(`rec_pay_reject_reason_${bookingId}`)?.value || '').trim();
+  if (reason.length < 3) {
+    showToast('يرجى كتابة سبب رفض إثبات الدفع أولاً (3 أحرف على الأقل)', 'warning');
+    return;
+  }
+  try {
+    const salonId = state.activeOperatorSalonId || 'taj_al_aroos';
+    const res = await apiRequest(`/api/bookings/${encodeURIComponent(bookingId)}/payment-confirm`, 'POST', {
+      salonId,
+      received: false,
+      action: 'reject',
+      rejectionReason: reason,
+      reviewedBy: 'موظف الاستقبال'
+    });
+    if (res.state) applyServerState(res.state);
+    showToast('تم رفض إثبات الدفع وإشعار العميلة بالسبب ⚠️', 'info');
     renderAllViews();
   } catch (err) {
     showToast(err.message, 'danger');
@@ -4033,7 +4142,7 @@ function renderWorkshopSubscriptionHub(currentSalon) {
   const higherPkgs = allPkgs.filter(p => (p.sortOrder || 0) > (curPkg.sortOrder || 0) || Number(p.price) > Number(curPkg.price || 0));
   const recommendedPkg = higherPkgs[0] || null;
 
-  const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+  const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('ar-EG', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'short', day: 'numeric' }) : '—';
   const calcRemaining = () => {
     if (!sUsage.endDate) return sUsage.plan === 'free' ? 'مفتوحة' : 'غير محددة';
     const diff = new Date(sUsage.endDate).getTime() - Date.now();
@@ -4545,7 +4654,7 @@ async function submitWorkshopOffer(salonId, offerId) {
 
 async function deleteWorkshopOffer(offerId) {
   try {
-    const res = await apiRequest(`/api/offers/${encodeURIComponent(offerId)}`, 'DELETE', {});
+    const res = await apiRequest(`/api/offers/${encodeURIComponent(offerId)}`, 'DELETE', { salonId: state.activeOperatorSalonId });
     if (res.state) applyServerState(res.state);
     showToast('تم حذف العرض بنجاح 🗑️', 'info');
     renderAllViews();
@@ -5013,6 +5122,9 @@ function submitReceptionCreateOffer(salonId) {
   const startHour = document.getElementById('rec_offer_start_hr')?.value || '';
   const endHour = document.getElementById('rec_offer_end_hr')?.value || '';
   const weeklyRecurring = !!document.getElementById('rec_offer_weekly')?.checked;
+  const recurringDays = weeklyRecurring
+    ? Array.from(document.querySelectorAll('.rec-offer-day-cb:checked')).map(el => Number(el.value)).filter(n => !isNaN(n))
+    : [];
   const isFeatured = !!document.getElementById('rec_offer_featured')?.checked;
   createOfferApi({
     salonId,
@@ -5027,7 +5139,7 @@ function submitReceptionCreateOffer(salonId) {
     startHour: startHour || null,
     endHour: endHour || null,
     weeklyRecurring,
-    recurringDays: weeklyRecurring ? [0, 1, 2, 3, 4] : [],
+    recurringDays,
     isFeatured
   });
 }
@@ -5037,7 +5149,7 @@ function toCairoDatetimeLocal(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo',
+    timeZone: 'Asia/Riyadh',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -5054,13 +5166,19 @@ function toCairoDatetimeLocal(iso) {
 function promptEditOffer(offerId, salonId) {
   const offer = (state.offers || []).find(o => o.id === offerId);
   if (!offer) return;
+  const oUsage = (typeof getSalonUsageClient === 'function') ? getSalonUsageClient(salonId) : { effectiveFeatures: {} };
+  const eff = oUsage.effectiveFeatures || {};
+  const canWeeklyRec = !oUsage.isExpired && !!eff.offer_weekly_recurring;
+  const canFeature = !oUsage.isExpired && !!eff.offer_featured_single;
+  const existingDays = Array.isArray(offer.recurringDays) && offer.recurringDays.length ? offer.recurringDays.map(Number) : [0, 1, 2, 3, 4, 5, 6];
+  const dayNames = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const existing = document.getElementById('modalEditOffer');
   if (existing) existing.remove();
   const modal = document.createElement('div');
   modal.id = 'modalEditOffer';
   modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(30,10,20,0.6);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;';
   modal.innerHTML = `
-    <div style="background:#FFF9FB;border-radius:20px;max-width:420px;width:100%;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,0.28);border:1.5px solid #F3CBD9;">
+    <div style="background:#FFF9FB;border-radius:20px;max-width:440px;width:100%;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,0.28);border:1.5px solid #F3CBD9;max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <strong style="font-size:15px;color:#491023;">✏️ تعديل العرض والجدولة</strong>
         <button type="button" onclick="document.getElementById('modalEditOffer').remove()" style="border:none;background:#F1F5F9;border-radius:50%;width:28px;height:28px;cursor:pointer;">✕</button>
@@ -5078,20 +5196,47 @@ function promptEditOffer(offerId, salonId) {
             <input id="edit_off_old" type="number" class="form-control" value="${offer.oldPrice || ''}" style="border-radius:10px;font-size:12px;">
           </div>
         </div>
-        <label style="font-size:11px;font-weight:800;">موعد النشر (توقيت القاهرة):</label>
+        <label style="font-size:11px;font-weight:800;">موعد النشر (توقيت السعودية):</label>
         <input id="edit_off_start" type="datetime-local" class="form-control" value="${toCairoDatetimeLocal(offer.startAt)}" style="border-radius:10px;font-size:12px;">
-        <label style="font-size:11px;font-weight:800;">تاريخ الانتهاء (توقيت القاهرة):</label>
+        <label style="font-size:11px;font-weight:800;">تاريخ الانتهاء (توقيت السعودية):</label>
         <input id="edit_off_exp" type="datetime-local" class="form-control" value="${toCairoDatetimeLocal(offer.expiresAt)}" style="border-radius:10px;font-size:12px;">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11px;padding-top:4px;">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="edit_off_weekly" ${offer.weeklyRecurring ? 'checked' : ''} ${canWeeklyRec ? '' : 'disabled'} onchange="const w=document.getElementById('edit_off_weekly_days_wrap');if(w)w.style.display=this.checked?'flex':'none';">
+            <span>🔁 تكرار أسبوعي ${canWeeklyRec ? '' : '🔒 PRO'}</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="edit_off_featured" ${offer.isFeatured ? 'checked' : ''} ${canFeature ? '' : 'disabled'}>
+            <span>👑 عرض مميز وحيد ${canFeature ? '' : '🔒 PRO'}</span>
+          </label>
+        </div>
+        ${canWeeklyRec ? `
+          <div id="edit_off_weekly_days_wrap" style="display:${offer.weeklyRecurring ? 'flex' : 'none'};align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;background:#FFFDF9;border:1px dashed #E9B949;border-radius:10px;font-size:11px;">
+            <span style="font-weight:800;color:#92400E;">أيام التكرار:</span>
+            ${dayNames.map((dName, dIdx) => `
+              <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;background:white;padding:2px 7px;border-radius:8px;border:1px solid #FDE68A;">
+                <input type="checkbox" class="edit-offer-day-cb" value="${dIdx}" ${existingDays.includes(dIdx) ? 'checked' : ''}>
+                <span>${dName}</span>
+              </label>
+            `).join('')}
+          </div>
+        ` : ''}
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
           <button type="button" class="btn-glow-outline" style="padding:7px 14px;font-size:11.5px;" onclick="document.getElementById('modalEditOffer').remove()">إلغاء</button>
           <button type="button" class="btn-glow" style="padding:7px 16px;font-size:11.5px;" onclick="(function(){
+            const weeklyChecked = !!document.getElementById('edit_off_weekly')?.checked;
+            const daysChecked = weeklyChecked ? Array.from(document.querySelectorAll('.edit-offer-day-cb:checked')).map(el => Number(el.value)).filter(n => !isNaN(n)) : [];
+            const featuredChecked = !!document.getElementById('edit_off_featured')?.checked;
             const payload = {
               salonId: '${salonId}',
               title: document.getElementById('edit_off_title').value.trim(),
               price: Number(document.getElementById('edit_off_price').value),
               oldPrice: Number(document.getElementById('edit_off_old').value),
               startAt: document.getElementById('edit_off_start').value || undefined,
-              expiresAt: document.getElementById('edit_off_exp').value || null
+              expiresAt: document.getElementById('edit_off_exp').value || null,
+              weeklyRecurring: weeklyChecked,
+              recurringDays: daysChecked,
+              isFeatured: featuredChecked
             };
             document.getElementById('modalEditOffer').remove();
             editOfferApi('${offerId}', payload);
@@ -5572,6 +5717,130 @@ window._manualBookingState = {
   busy: false
 };
 
+function getManualBookingSalonServices(salonId) {
+  const salon = (state.salons || []).find(s => String(s.id) === String(salonId));
+  const fromGlobal = (state.services || []).filter(s =>
+    s &&
+    (!s.salonId || String(s.salonId) === String(salonId)) &&
+    s.available !== false &&
+    s.isActive !== false &&
+    s.status !== 'deleted' &&
+    s.status !== 'inactive'
+  );
+  if (fromGlobal.length > 0) return fromGlobal;
+  const fromSalon = (salon && Array.isArray(salon.services)) ? salon.services : [];
+  return fromSalon.filter(s =>
+    s &&
+    s.available !== false &&
+    s.isActive !== false &&
+    s.status !== 'deleted' &&
+    s.status !== 'inactive'
+  );
+}
+
+function getManualBookingEligibleEmployees(salonId, selectedServiceIds) {
+  const salon = (state.salons || []).find(s => String(s.id) === String(salonId));
+  const globalEmps = (state.employees || []).filter(e =>
+    e &&
+    (!e.salonId || String(e.salonId) === String(salonId)) &&
+    e.available !== false &&
+    e.isActive !== false &&
+    e.status !== 'deleted' &&
+    e.status !== 'inactive'
+  );
+  const baseEmps = globalEmps.length > 0
+    ? globalEmps
+    : ((salon && Array.isArray(salon.employees)) ? salon.employees : []).filter(e =>
+        e &&
+        e.available !== false &&
+        e.isActive !== false &&
+        e.status !== 'deleted' &&
+        e.status !== 'inactive'
+      );
+  const ids = Array.isArray(selectedServiceIds) ? selectedServiceIds.map(String) : [];
+  if (ids.length === 0) return baseEmps;
+  return baseEmps.filter(e => {
+    if (!Array.isArray(e.serviceIds) || e.serviceIds.length === 0) return true;
+    const empSet = new Set(e.serviceIds.map(String));
+    return ids.some(id => empSet.has(id));
+  });
+}
+
+function renderManualBookingServicesList(salonId, preserveSelection = true) {
+  const cont = document.getElementById('mbServicesList');
+  if (!cont) return [];
+  const prevChecked = preserveSelection
+    ? new Set(Array.from(document.querySelectorAll('.mb-service-cb:checked')).map(el => String(el.value)))
+    : null;
+  const services = getManualBookingSalonServices(salonId);
+  if (!services.length) {
+    cont.innerHTML = '<div style="font-size:12px;color:#8A526E;padding:6px;">لا توجد خدمات نشطة حالياً لهذا المشغل. أضف خدمة من قسم الخدمات أولاً.</div>';
+    return [];
+  }
+  const hasPrev = prevChecked && prevChecked.size > 0;
+  cont.innerHTML = services.map((sv, idx) => {
+    const checked = hasPrev ? prevChecked.has(String(sv.id)) : (idx === 0);
+    const dur = Number(sv.duration || sv.durationMinutes || 30);
+    const imgHtml = sv.image
+      ? `<img src="${sv.image}" alt="${sv.name}" style="width:32px;height:32px;border-radius:8px;object-fit:cover;flex-shrink:0;">`
+      : `<div style="width:32px;height:32px;border-radius:8px;background:#FFF1F5;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;">${sv.emoji || '✨'}</div>`;
+    return `
+      <label class="mb-service-card" style="display:flex;align-items:center;gap:8px;background:${checked ? '#FFF0EA' : 'white'};border:1.5px solid ${checked ? '#FF5500' : '#F6DDE4'};border-radius:12px;padding:7px 10px;font-size:11.5px;font-weight:800;color:#2D0C1E;cursor:pointer;flex:1 1 calc(50% - 6px);min-width:190px;box-sizing:border-box;">
+        <input type="checkbox" class="mb-service-cb" value="${sv.id}" ${checked ? 'checked' : ''} onchange="onManualBookingServicesChange('${salonId}')" style="accent-color:#FF5500;">
+        ${imgHtml}
+        <div style="min-width:0;flex:1;">
+          <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sv.name}</div>
+          <div style="color:#FF5500;font-size:10.5px;">${dur} د • ${Number(sv.price || 0)} ر.س</div>
+        </div>
+      </label>
+    `;
+  }).join('');
+  return Array.from(document.querySelectorAll('.mb-service-cb:checked')).map(el => el.value);
+}
+
+function renderManualBookingEmployeesSelect(salonId, selectedServiceIds) {
+  const empSelect = document.getElementById('mbEmployeeSelect');
+  const empHint = document.getElementById('mbEmployeeHint');
+  if (!empSelect) return;
+  const prevEmpId = empSelect.value || '';
+  const eligible = getManualBookingEligibleEmployees(salonId, selectedServiceIds);
+  const stillEligible = prevEmpId && eligible.some(e => String(e.id) === String(prevEmpId));
+  const nextValue = stillEligible ? prevEmpId : '';
+  empSelect.innerHTML = `
+    <option value="" data-name="">أي موظفة متاحة</option>
+    ${eligible.map(e => `<option value="${e.id}" data-name="${e.name}" ${String(e.id) === String(nextValue) ? 'selected' : ''}>${e.name}${e.role ? ` (${e.role})` : ''}</option>`).join('')}
+  `;
+  empSelect.value = nextValue;
+  if (empHint) {
+    if (selectedServiceIds.length > 0 && eligible.length === 0) {
+      empHint.textContent = 'لا توجد موظفة مخصصة للخدمات المختارة حالياً — سيتم القبول بتوزيع المشغل (أي موظفة متاحة).';
+      empHint.style.display = 'block';
+    } else {
+      empHint.style.display = 'none';
+    }
+  }
+}
+
+window.onManualBookingServicesChange = async function onManualBookingServicesChange(salonId) {
+  const selectedIds = Array.from(document.querySelectorAll('.mb-service-cb:checked')).map(el => el.value);
+  document.querySelectorAll('.mb-service-card').forEach(card => {
+    const cb = card.querySelector('.mb-service-cb');
+    const isChk = !!(cb && cb.checked);
+    card.style.background = isChk ? '#FFF0EA' : 'white';
+    card.style.borderColor = isChk ? '#FF5500' : '#F6DDE4';
+  });
+  renderManualBookingEmployeesSelect(salonId, selectedIds);
+  await loadManualBookingSlots(salonId);
+};
+
+window.refreshManualBookingModalIfOpen = function refreshManualBookingModalIfOpen() {
+  const modal = document.getElementById('modalManualBooking');
+  const st = window._manualBookingState;
+  if (!modal || !st || !st.salonId || st.busy) return;
+  const selectedIds = renderManualBookingServicesList(st.salonId, true);
+  renderManualBookingEmployeesSelect(st.salonId, selectedIds);
+};
+
 window.openManualBookingModal = async function openManualBookingModal(salonId) {
   const salon = (state.salons || []).find(s => String(s.id) === String(salonId))
     || (state.salons || [])[0];
@@ -5580,17 +5849,13 @@ window.openManualBookingModal = async function openManualBookingModal(salonId) {
     return;
   }
 
-  const allSvcs = Array.isArray(salon.services) && salon.services.length ? salon.services : (state.services || []).filter(s => String(s.salonId) === String(salon.id));
-  const services = allSvcs.filter(s => s && s.isActive !== false);
-  const allEmps = Array.isArray(salon.employees) && salon.employees.length ? salon.employees : (state.employees || []).filter(e => String(e.salonId) === String(salon.id));
-  const employees = allEmps.filter(e => e && e.status !== 'deleted' && e.status !== 'inactive' && e.isActive !== false);
-
   window._manualBookingState = {
     salonId: salon.id,
     dates: [],
     selectedIsoDate: '',
     selectedTime: '',
-    busy: false
+    busy: false,
+    slotsReqSeq: 0
   };
 
   let existing = document.getElementById('modalManualBooking');
@@ -5623,24 +5888,21 @@ window.openManualBookingModal = async function openManualBookingModal(salonId) {
       </div>
 
       <div style="margin-bottom:12px;">
-        <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:6px;">الخدمات المطلوبة *</label>
-        <div id="mbServicesList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow-y:auto;padding:8px;background:#FFF4EE;border:1.5px solid #FED7AA;border-radius:14px;">
-          ${services.length ? services.map((sv, idx) => `
-            <label style="display:inline-flex;align-items:center;gap:5px;background:white;border:1.5px solid #F6DDE4;border-radius:10px;padding:5px 9px;font-size:11.5px;font-weight:800;color:#2D0C1E;cursor:pointer;">
-              <input type="checkbox" class="mb-service-cb" value="${sv.id}" ${idx === 0 ? 'checked' : ''} onchange="loadManualBookingSlots('${salon.id}')">
-              <span>${sv.name}</span>
-              <span style="color:#FF5500;font-size:10.5px;">(${sv.duration || sv.durationMinutes || 30}د • ${sv.price || 0}ر)</span>
-            </label>
-          `).join('') : '<div style="font-size:12px;color:#8A526E;">لا توجد خدمات نشطة حالياً</div>'}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label style="font-size:11.5px;font-weight:800;color:#4B071D;">الخدمات المطلوبة *</label>
+          <span id="mbTotalDurationLabel" style="font-size:10.5px;font-weight:800;color:#FF5500;"></span>
+        </div>
+        <div id="mbServicesList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:145px;overflow-y:auto;padding:8px;background:#FFF4EE;border:1.5px solid #FED7AA;border-radius:14px;">
+          <div style="font-size:11.5px;color:#8A526E;">جاري تحميل الخدمات النشطة...</div>
         </div>
       </div>
 
       <div style="margin-bottom:12px;">
         <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">الموظفة المسؤولة (اختياري)</label>
         <select id="mbEmployeeSelect" onchange="loadManualBookingSlots('${salon.id}')" style="width:100%;padding:9px 12px;border-radius:12px;border:1.5px solid #F6DDE4;font-family:inherit;font-size:12.5px;background:white;">
-          <option value="أي موظفة متاحة">أي موظفة متاحة</option>
-          ${employees.map(e => `<option value="${e.name}">${e.name}${e.role ? ` (${e.role})` : ''}</option>`).join('')}
+          <option value="" data-name="">جاري تحميل الموظفات...</option>
         </select>
+        <div id="mbEmployeeHint" style="display:none;margin-top:4px;font-size:10.5px;color:#B45309;font-weight:700;"></div>
       </div>
 
       <div style="margin-bottom:12px;">
@@ -5669,35 +5931,53 @@ window.openManualBookingModal = async function openManualBookingModal(salonId) {
     </div>
   `;
   document.body.appendChild(overlay);
+
+  if (typeof loadBackendState === 'function') {
+    await loadBackendState();
+  }
+  const initialSelectedIds = renderManualBookingServicesList(salon.id, false);
+  renderManualBookingEmployeesSelect(salon.id, initialSelectedIds);
   await loadManualBookingSlots(salon.id);
 };
 
 window.loadManualBookingSlots = async function loadManualBookingSlots(salonId) {
   const datesRow = document.getElementById('mbDatesRow');
   const slotsGrid = document.getElementById('mbSlotsGrid');
+  const durLabel = document.getElementById('mbTotalDurationLabel');
   if (!datesRow || !slotsGrid) return;
 
   const selectedServices = Array.from(document.querySelectorAll('.mb-service-cb:checked')).map(el => el.value);
   const empSelect = document.getElementById('mbEmployeeSelect');
-  const empName = empSelect ? empSelect.value : 'أي موظفة متاحة';
+  const empId = empSelect ? empSelect.value : '';
+  const empOpt = empSelect && empSelect.selectedIndex >= 0 ? empSelect.options[empSelect.selectedIndex] : null;
+  const empName = (empOpt && empOpt.getAttribute('data-name')) || '';
 
   if (selectedServices.length === 0) {
+    if (durLabel) durLabel.textContent = '';
     datesRow.innerHTML = '<div style="font-size:11.5px;color:#B45309;font-weight:700;">يرجى اختيار خدمة واحدة على الأقل لحساب المواعيد المتاحة.</div>';
     slotsGrid.innerHTML = '';
     return;
   }
 
+  const reqSeq = ++window._manualBookingState.slotsReqSeq;
   datesRow.innerHTML = '<div style="font-size:11.5px;color:#8A526E;">جاري فحص التوافر الفعلي...</div>';
+  slotsGrid.innerHTML = '<div style="font-size:11.5px;color:#8A526E;">جاري تحديث الأوقات المتاحة...</div>';
   try {
     const qs = new URLSearchParams({
       serviceIds: selectedServices.join(','),
+      employeeId: empId,
       employeeName: empName
     });
-    const res = await fetch(`/api/salons/${encodeURIComponent(salonId)}/available-slots?${qs.toString()}`);
+    const res = await fetch(`/api/salons/${encodeURIComponent(salonId)}/available-slots?${qs.toString()}`, { cache: 'no-store' });
     const data = await res.json();
+    if (reqSeq !== window._manualBookingState.slotsReqSeq) return;
     if (!res.ok || !data.ok) {
       datesRow.innerHTML = `<div style="font-size:11.5px;color:#B91C1C;">${data.message || data.error || 'تعذر جلب المواعيد'}</div>`;
+      slotsGrid.innerHTML = '';
       return;
+    }
+    if (durLabel && data.durationMinutes) {
+      durLabel.textContent = `المدة الإجمالية: ${data.durationMinutes} دقيقة`;
     }
     if (data.isClosed) {
       window._manualBookingState.dates = [];
@@ -5724,7 +6004,9 @@ window.loadManualBookingSlots = async function loadManualBookingSlots(salonId) {
 
     renderManualBookingDatesAndSlots();
   } catch (err) {
+    if (reqSeq !== window._manualBookingState.slotsReqSeq) return;
     datesRow.innerHTML = '<div style="font-size:11.5px;color:#B91C1C;">حدث خطأ أثناء الاتصال بالخادم</div>';
+    slotsGrid.innerHTML = '';
   }
 };
 
@@ -5795,7 +6077,10 @@ window.submitManualBooking = async function submitManualBooking(salonId) {
   const customerName = (document.getElementById('mbCustomerName')?.value || '').trim();
   const customerPhone = (document.getElementById('mbCustomerPhone')?.value || '').trim();
   const notes = (document.getElementById('mbNotes')?.value || '').trim();
-  const employeeName = document.getElementById('mbEmployeeSelect')?.value || 'أي موظفة متاحة';
+  const empSelect = document.getElementById('mbEmployeeSelect');
+  const employeeId = empSelect ? empSelect.value : '';
+  const empOpt = empSelect && empSelect.selectedIndex >= 0 ? empSelect.options[empSelect.selectedIndex] : null;
+  const employeeName = (empOpt && empOpt.getAttribute('data-name')) || '';
   const serviceIds = Array.from(document.querySelectorAll('.mb-service-cb:checked')).map(el => el.value);
 
   if (!customerName) return showErr('يرجى إدخال اسم العميلة');
@@ -5822,7 +6107,8 @@ window.submitManualBooking = async function submitManualBooking(salonId) {
         customerName,
         customerPhone,
         serviceIds,
-        employeeName,
+        employeeId: employeeId || null,
+        employeeName: employeeName || '',
         isoDate: st.selectedIsoDate,
         date: dayObj ? dayObj.label : st.selectedIsoDate,
         time: st.selectedTime,

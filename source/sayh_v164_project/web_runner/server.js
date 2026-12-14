@@ -306,9 +306,10 @@ function pushNotification(notif) {
   const role = notif.recipientRole || 'customer';
   const salonId = notif.recipientSalonId || null;
 
-  // Prevent duplicate notifications for the same event/key within 10 seconds
+  // Prevent duplicate notifications: permanent idempotency for queue stages (persistentDedupe / qnotif:*), 10s window for general dedupeKey
   if (notif.dedupeKey) {
-    const dup = db.notifications.find(n => n.dedupeKey === notif.dedupeKey && (now - (n.timestamp || 0)) < 10000);
+    const isPermanent = !!notif.persistentDedupe || String(notif.dedupeKey).startsWith('qnotif:');
+    const dup = db.notifications.find(n => n.dedupeKey === notif.dedupeKey && (isPermanent || (now - (n.timestamp || 0)) < 10000));
     if (dup) return dup;
   } else {
     const dupText = db.notifications.find(n =>
@@ -326,6 +327,7 @@ function pushNotification(notif) {
     timestamp: notif.timestamp || now,
     createdAt: new Date(notif.timestamp || now).toISOString(),
     read: false,
+    deliveryStatus: notif.deliveryStatus || 'sent',
     type: notif.type || 'chime',
     recipientRole: role,
     recipientId: notif.recipientId || salonId || role,
@@ -365,12 +367,16 @@ const PORT = 3000;
 const publicDir = __dirname;
 const UPLOADS_PORTFOLIO_DIR = path.join(__dirname, 'uploads', 'portfolio');
 const UPLOADS_UPGRADE_RECEIPTS_DIR = path.join(__dirname, 'uploads', 'upgrade_receipts');
+const UPLOADS_BOOKING_RECEIPTS_DIR = path.join(__dirname, 'uploads', 'booking_receipts');
 try {
   if (!fs.existsSync(UPLOADS_PORTFOLIO_DIR)) {
     fs.mkdirSync(UPLOADS_PORTFOLIO_DIR, { recursive: true });
   }
   if (!fs.existsSync(UPLOADS_UPGRADE_RECEIPTS_DIR)) {
     fs.mkdirSync(UPLOADS_UPGRADE_RECEIPTS_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(UPLOADS_BOOKING_RECEIPTS_DIR)) {
+    fs.mkdirSync(UPLOADS_BOOKING_RECEIPTS_DIR, { recursive: true });
   }
 } catch (e) {
   console.warn('Could not initialize uploads directory:', e.message);
@@ -917,7 +923,13 @@ function getRequiredPackageForFeature(featureKey) {
   return pkg ? pkg.code : 'PRO';
 }
 
-function parseCairoDateTime(raw) {
+const DEFAULT_TIMEZONE = 'Asia/Riyadh';
+
+function getSalonTimezone(salon) {
+  return (salon && salon.timezone) || DEFAULT_TIMEZONE;
+}
+
+function parseSalonDateTime(raw, timeZone = DEFAULT_TIMEZONE) {
   if (!raw) return null;
   const str = String(raw).trim();
   if (!str) return null;
@@ -926,7 +938,7 @@ function parseCairoDateTime(raw) {
     const d = new Date(str);
     return isNaN(d.getTime()) ? null : d;
   }
-  // Offset-less datetime (e.g. "2026-12-10T22:15"): interpret in Africa/Cairo timezone
+  // Offset-less datetime (e.g. "2026-12-10T22:15"): interpret in salon's IANA timezone (default Asia/Riyadh)
   const m = str.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
   if (!m) {
     const d = new Date(str);
@@ -935,24 +947,32 @@ function parseCairoDateTime(raw) {
   const [, yy, mm, dd, hh, mi, ss = '00'] = m;
   const approxUtc = new Date(Date.UTC(Number(yy), Number(mm) - 1, Number(dd), Number(hh), Number(mi), Number(ss)));
   const tzPart = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Africa/Cairo',
+    timeZone,
     timeZoneName: 'shortOffset'
-  }).formatToParts(approxUtc).find(p => p.type === 'timeZoneName')?.value || 'GMT+2';
+  }).formatToParts(approxUtc).find(p => p.type === 'timeZoneName')?.value || 'GMT+3';
   const offMatch = tzPart.match(/GMT([+-]\d{1,2})(?::?(\d{2}))?/i);
   const sign = offMatch && offMatch[1].startsWith('-') ? -1 : 1;
-  const offHours = offMatch ? Math.abs(parseInt(offMatch[1], 10)) : 2;
+  const offHours = offMatch ? Math.abs(parseInt(offMatch[1], 10)) : 3;
   const offMins = offMatch && offMatch[2] ? parseInt(offMatch[2], 10) : 0;
   const totalOffsetMs = sign * (offHours * 60 + offMins) * 60000;
   return new Date(approxUtc.getTime() - totalOffsetMs);
 }
 
-function getCurrentCairoMonth() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
+function parseCairoDateTime(raw, timeZone = DEFAULT_TIMEZONE) {
+  return parseSalonDateTime(raw, timeZone);
 }
 
-function getCairoDayAndTime(dateObj = new Date()) {
+function getCurrentZonedMonth(timeZone = DEFAULT_TIMEZONE) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).format(new Date());
+}
+
+function getCurrentCairoMonth(timeZone = DEFAULT_TIMEZONE) {
+  return getCurrentZonedMonth(timeZone);
+}
+
+function getZonedDayAndTime(dateObj = new Date(), timeZone = DEFAULT_TIMEZONE) {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Africa/Cairo',
+    timeZone,
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
@@ -967,17 +987,25 @@ function getCairoDayAndTime(dateObj = new Date()) {
   return { dayIndex, hhmm };
 }
 
-function getCairoNowInfo(dateObj = new Date()) {
+function getCairoDayAndTime(dateObj = new Date(), timeZone = DEFAULT_TIMEZONE) {
+  return getZonedDayAndTime(dateObj, timeZone);
+}
+
+function getZonedNowInfo(timeZone = DEFAULT_TIMEZONE, dateObj = new Date()) {
   const isoDate = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo',
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
   }).format(dateObj);
-  const { dayIndex, hhmm } = getCairoDayAndTime(dateObj);
+  const { dayIndex, hhmm } = getZonedDayAndTime(dateObj, timeZone);
   const [year, month, day] = isoDate.split('-').map(Number);
   const [hour, minute] = hhmm.split(':').map(Number);
-  return { isoDate, dayIndex, hhmm, year, month, day, hour, minute };
+  return { isoDate, dayIndex, hhmm, year, month, day, hour, minute, timezone: timeZone };
+}
+
+function getCairoNowInfo(dateObj = new Date(), timeZone = DEFAULT_TIMEZONE) {
+  return getZonedNowInfo(timeZone, dateObj);
 }
 
 function getOfferStatus(offer, now = new Date()) {
@@ -1003,7 +1031,7 @@ function isOfferLiveNow(offer, now = new Date()) {
   const salonUsage = db && db.salonSubscriptionsUsage ? db.salonSubscriptionsUsage[offer.salonId] : null;
   if (salonUsage && (salonUsage.isExpired || !salonUsage.effectiveFeatures?.offers_bar_visibility)) return false;
 
-  const { dayIndex, hhmm } = getCairoDayAndTime(now);
+  const { dayIndex, hhmm } = getZonedDayAndTime(now, getSalonTimezone(salon));
   const days = (offer.weeklyRecurring && Array.isArray(offer.recurringDays) && offer.recurringDays.length)
     ? offer.recurringDays
     : (Array.isArray(offer.allowedDays) ? offer.allowedDays : []);
@@ -1388,6 +1416,7 @@ function syncAllSalonsSubscriptions() {
     const requiresAdminPending = o.approvalStatus === 'pending' || o.approvalStatus === 'rejected';
     if (st === 'expired' && o.status !== 'expired') {
       o.status = 'expired';
+      o.isFeatured = false;
       o.expiredAt = o.expiredAt || now.toISOString();
       o.updatedAt = now.toISOString();
       offersMutated = true;
@@ -1511,7 +1540,7 @@ async function handleApi(req, res, pathname) {
   const method = req.method.toUpperCase();
 
   if (method === 'GET' && pathname === '/api/state') {
-    (db.salons || []).forEach(s => syncSalonQueueState(s.id));
+    (db.salons || []).forEach(s => syncSalonQueueState(s.id, { notify: false }));
     syncAllSalonsSubscriptions();
     return sendJson(res, 200, { ok: true, state: db });
   }
@@ -1552,6 +1581,30 @@ async function handleApi(req, res, pathname) {
       sseClients.delete(res);
     });
     return;
+  }
+
+  function getSalonPaymentConfig(salon) {
+    const ps = (salon && salon.paymentSettings) || {};
+    const dp = (salon && salon.depositPolicy) || { type: 'none', amount: 0, percentage: 0 };
+    const accountHolder = String(ps.accountHolder || '').trim();
+    const bankName = String(ps.bankName || '').trim();
+    const iban = String(ps.iban || '').replace(/\s+/g, '').toUpperCase();
+    const accountNumber = String(ps.accountNumber || '').trim();
+    const otherMethodDetails = String(ps.otherMethodDetails || '').trim();
+    const paymentMethod = ['bank_transfer', 'stc_pay', 'mada', 'other'].includes(ps.paymentMethod) ? ps.paymentMethod : 'bank_transfer';
+    const instructions = String(ps.instructions || '').trim();
+    const isConfigured = accountHolder.length >= 2 && (iban.length >= 10 || accountNumber.length >= 6 || otherMethodDetails.length >= 3);
+    return {
+      requireDeposit: dp.type !== 'none',
+      paymentMethod,
+      accountHolder,
+      bankName,
+      iban,
+      accountNumber,
+      otherMethodDetails,
+      instructions,
+      isConfigured
+    };
   }
 
   function computeDepositDetails(totalAmount, policy, discountAmount = 0) {
@@ -1650,15 +1703,26 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 400, { ok: false, error: 'يرجى اختيار خدمة متاحة واحدة على الأقل' });
     }
 
-    const reqEmpName = (body.employeeName || '').trim();
-    const emp = reqEmpName ? db.employees.find(e =>
-      e.name === reqEmpName &&
+    const rawEmpName = (body.employeeName || '').trim();
+    const reqEmpName = (rawEmpName === 'أي موظفة متاحة' || rawEmpName === 'بدون تفضيل' || rawEmpName === 'بدون تفضيل موظفة محددة') ? '' : rawEmpName;
+    const reqEmpId = (body.employeeId || '').trim();
+    const emp = (reqEmpId || reqEmpName) ? db.employees.find(e =>
+      ((reqEmpId && e.id === reqEmpId) || (reqEmpName && e.name === reqEmpName)) &&
       (e.salonId || 'taj_al_aroos') === salon.id &&
       e.available !== false &&
-      e.status !== 'deleted'
+      e.isActive !== false &&
+      e.status !== 'deleted' &&
+      e.status !== 'inactive'
     ) : null;
-    if (reqEmpName && !emp) {
+    if ((reqEmpId || reqEmpName) && !emp) {
       return sendJson(res, 409, { ok: false, code: 'employee_unavailable', error: 'الموظفة المختارة غير متاحة أو لا تنتمي لهذا المشغل' });
+    }
+    if (emp && !bookedOffer && selectedIds.length > 0 && Array.isArray(emp.serviceIds) && emp.serviceIds.length > 0) {
+      const empSvcSet = new Set(emp.serviceIds.map(String));
+      const providesAny = selectedIds.some(id => empSvcSet.has(String(id)));
+      if (!providesAny) {
+        return sendJson(res, 409, { ok: false, code: 'employee_service_mismatch', error: 'الموظفة المختارة لا تقدم الخدمات المطلوبة' });
+      }
     }
     const effectiveServices = bookedOffer
       ? [{
@@ -1681,22 +1745,30 @@ async function handleApi(req, res, pathname) {
     }
     const dep = computeDepositDetails(rawTotal, salonPolicy, discountAmount);
     const totalPrice = dep.totalAmount;
+    const salonPayCfg = getSalonPaymentConfig(salon);
     const policySnapshot = {
       type: dep.depositType,
       amount: Number(salonPolicy.amount) || 0,
       percentage: dep.depositPercentage,
       requiredDeposit: dep.requiredDeposit,
+      remainingAmount: dep.remainingAfterDeposit,
+      totalAmount: dep.totalAmount,
+      paymentDetails: salonPayCfg,
       appliedAt: new Date().toISOString()
     };
     const kind = body.kind === 'advance' ? 'advance' : 'live_turn';
-    const cairoTodayIso = getCairoNowInfo().isoDate;
+    const salonTodayIso = getZonedNowInfo(getSalonTimezone(salon)).isoDate;
     let advanceSlotStartMin = null;
     let advanceSlotEndMin = null;
-    let appointmentIsoDate = cairoTodayIso;
+    let appointmentIsoDate = salonTodayIso;
     let appointmentDateLabel = '';
     let appointmentTimeLabel = 'دور مباشر';
     if (kind === 'advance') {
-      const avail = buildSalonAvailableSlots(salon, { serviceIds: selectedIds, employeeName: body.employeeName || '' });
+      const avail = buildSalonAvailableSlots(salon, {
+        serviceIds: selectedIds,
+        employeeName: emp ? emp.name : '',
+        employeeId: emp ? emp.id : ''
+      });
       if (avail.employeeUnavailable) {
         return sendJson(res, 409, { ok: false, code: 'employee_unavailable', error: 'الموظفة المختارة غير متاحة حالياً — يرجى اختيار موظفة أخرى' });
       }
@@ -1740,7 +1812,7 @@ async function handleApi(req, res, pathname) {
     const initialRecLabel = isManualWorkshop ? 'مقبول (إضافة يدوية)' : 'بانتظار القبول';
 
     const initQueue = (db.receptionBookings || [])
-      .filter(b => !b.isGift && (b.salonId || 'taj_al_aroos') === salon.id && (b.isoDate || getCairoNowInfo().isoDate) === appointmentIsoDate && (b.status === 'confirmed' || b.status === 'in_service'))
+      .filter(b => !b.isGift && (b.salonId || 'taj_al_aroos') === salon.id && (b.isoDate || salonTodayIso) === appointmentIsoDate && (b.status === 'confirmed' || b.status === 'in_service'))
       .sort((a, b) => (a.turnNumber || 9999) - (b.turnNumber || 9999));
     const initCurrentItem = initQueue.find(b => b.status === 'in_service') || initQueue[0] || null;
     const realCurrentServing = initCurrentItem ? initCurrentItem.turnNumber : turnNumber;
@@ -1786,7 +1858,8 @@ async function handleApi(req, res, pathname) {
       statusLabel: initialBookingLabel,
       notes: (body.notes || '').trim(),
       image: effectiveServices[0].image,
-      employeeName: body.employeeName || null,
+      employeeId: emp ? emp.id : null,
+      employeeName: emp ? emp.name : null,
       totalPrice,
       totalAmount: dep.totalAmount,
       discountAmount,
@@ -1795,14 +1868,14 @@ async function handleApi(req, res, pathname) {
       depositPercentage: dep.depositPercentage,
       amountPaid: 0,
       remainingAmount: dep.totalAmount,
-      paymentStatus: 'unpaid',
-      paymentMethod: body.paymentMethod || 'bank_transfer',
+      paymentStatus: dep.requiredDeposit > 0 ? 'awaiting_payment' : 'not_required',
+      paymentMethod: body.paymentMethod || salonPayCfg.paymentMethod || 'bank_transfer',
       paymentTransactions: [],
       paymentPolicySnapshot: policySnapshot,
       startMinute: advanceSlotStartMin,
       endMinute: advanceSlotEndMin,
       durationMinutes: totalDuration,
-      timezone: salon.timezone || 'Africa/Cairo',
+      timezone: getSalonTimezone(salon),
       createdAt: new Date().toISOString()
     };
 
@@ -1822,7 +1895,8 @@ async function handleApi(req, res, pathname) {
         statusLabel: 'بانتظار قبول المشغل',
         kind: 'live_turn',
         services: chosenServices.map(s => ({ name: s.name, price: s.price, emoji: '✨', state: 'pending' })),
-        employeeName: body.employeeName || null,
+        employeeId: emp ? emp.id : null,
+      employeeName: emp ? emp.name : null,
         totalPrice,
         totalAmount: dep.totalAmount,
         requiredDeposit: dep.requiredDeposit,
@@ -1830,7 +1904,7 @@ async function handleApi(req, res, pathname) {
         depositPercentage: dep.depositPercentage,
         amountPaid: 0,
         remainingAmount: dep.totalAmount,
-        paymentStatus: 'unpaid',
+        paymentStatus: dep.requiredDeposit > 0 ? 'awaiting_payment' : 'not_required',
         paymentMethod: newBooking.paymentMethod,
         paymentTransactions: [],
         paymentPolicySnapshot: policySnapshot
@@ -1872,23 +1946,24 @@ async function handleApi(req, res, pathname) {
       depositPercentage: dep.depositPercentage,
       amountPaid: 0,
       remainingAmount: dep.totalAmount,
-      paymentStatus: 'unpaid',
+      paymentStatus: dep.requiredDeposit > 0 ? 'awaiting_payment' : 'not_required',
       paymentMethod: newBooking.paymentMethod,
       paymentTransactions: [],
       paymentPolicySnapshot: policySnapshot,
       startMinute: advanceSlotStartMin,
       endMinute: advanceSlotEndMin,
       durationMinutes: totalDuration,
-      timezone: salon.timezone || 'Africa/Cairo',
+      timezone: getSalonTimezone(salon),
       offerId: bookedOffer ? bookedOffer.id : null,
       offerTitle: bookedOffer ? bookedOffer.title : null,
       offerOldPrice: bookedOffer ? Number(bookedOffer.oldPrice) : null,
       offerDiscountPercent: bookedOffer ? (bookedOffer.discountPercent || 0) : 0,
       offerServices: bookedOffer && Array.isArray(bookedOffer.services) ? bookedOffer.services : [],
-      employeeName: body.employeeName || null,
+      employeeId: emp ? emp.id : null,
+      employeeName: emp ? emp.name : null,
       notes: (body.notes || '').trim() || (bookedOffer
-        ? `حجز عرض: ${bookedOffer.title}${body.employeeName ? ' • الموظفة: ' + body.employeeName : ''}`
-        : (body.employeeName ? `الموظفة: ${body.employeeName}` : 'بدون تفضيل موظفة')),
+        ? `حجز عرض: ${bookedOffer.title}${emp ? ' • الموظفة: ' + emp.name : ''}`
+        : (emp ? `الموظفة: ${emp.name}` : 'بدون تفضيل موظفة')),
       createdAt: new Date().toISOString()
     };
 
@@ -2552,6 +2627,16 @@ async function handleApi(req, res, pathname) {
     if (item.status === 'confirmed' || item.status === 'in_service' || item.status === 'completed') {
       return sendJson(res, 400, { ok: false, error: 'تم قبول وتأكيد هذا الحجز مسبقاً' });
     }
+    const reqDepAmt = Number(item.requiredDeposit || 0);
+    const curPaidAmt = Number(item.amountPaid || 0);
+    const isPayVerified = item.paymentStatus === 'paid_verified' || item.paymentStatus === 'paid' || (reqDepAmt > 0 && curPaidAmt >= reqDepAmt);
+    if (reqDepAmt > 0 && !isPayVerified) {
+      return sendJson(res, 400, {
+        ok: false,
+        code: 'deposit_not_verified',
+        error: 'لا يمكن اعتماد الحجز قبل مراجعة وقبول إثبات دفع المقدم المطلوب'
+      });
+    }
 
     item.status = 'confirmed'; // Accepted
     item.statusLabel = 'مقبول';
@@ -2754,24 +2839,42 @@ async function handleApi(req, res, pathname) {
     return { bookingStatus: 'accepted', queueStatus: 'waiting' };
   }
 
-  // Helper: Single Source of Truth for queue order, current serving turn, and remaining customers per salon
-  function syncSalonQueueState(salonId) {
+  // Helper: Single Source of Truth for queue order, current serving turn, remaining customers, and stage notifications per salon/session/date
+  function syncSalonQueueState(salonId, { notify = true } = {}) {
+    const QUEUE_STAGE_MESSAGES = {
+      queue_5: { title: 'اقترب دورك 🌸', text: '🌸 دورك قرب، باقي قبلك 5' },
+      queue_4: { title: 'اقترب دورك 💕', text: '💕 قربنا أكثر، باقي قبلك 4' },
+      queue_3: { title: 'استعدّي لدورك 🎀', text: '🎀 استعدّي، باقي قبلك 3' },
+      queue_2: { title: 'اقتربتِ جداً 🌷', text: '🌷 شوي ويجي دورك، باقي 2' },
+      queue_1: { title: 'أنتِ التالية 💗', text: '💗 أنتِ التالية، جهّزي نفسك' },
+      queue_turn: { title: 'جاء دورك الآن! ✨', text: '✨ جاء دورك! ننتظرك 🎀' }
+    };
     const sId = salonId || 'taj_al_aroos';
     const activeSession = getActiveQueueSession(sId);
+    const defaultDateKey = getCairoNowInfo().isoDate;
     const allSalonBookings = (db.receptionBookings || []).filter(
       b => !b.isGift && (b.salonId || 'taj_al_aroos') === sId && (!b.queueSessionId || b.queueSessionId === activeSession.id)
     );
 
-    const inServiceItems = allSalonBookings
-      .filter(b => b.status === 'in_service')
-      .sort((a, b) => (a.turnNumber || 9999) - (b.turnNumber || 9999));
-    const confirmedItems = allSalonBookings
-      .filter(b => b.status === 'confirmed')
-      .sort((a, b) => (a.turnNumber || 9999) - (b.turnNumber || 9999));
+    // Group active queues by appointment date so different days/sessions never mix
+    const queuesByDate = new Map();
+    allSalonBookings.forEach(b => {
+      const dk = b.isoDate || defaultDateKey;
+      if (!queuesByDate.has(dk)) queuesByDate.set(dk, []);
+      queuesByDate.get(dk).push(b);
+    });
 
-    // Active service order: currently in-service first, then waiting confirmed turns in ascending turnNumber order.
-    // Excludes skipped, pending, pending_approval, completed, cancelled, and rejected.
-    const salonQueue = [...inServiceItems, ...confirmedItems];
+    const dateQueueMap = new Map();
+    for (const [dk, list] of queuesByDate.entries()) {
+      const inSrv = list.filter(b => b.status === 'in_service').sort((a, b) => (a.turnNumber || 9999) - (b.turnNumber || 9999));
+      const conf = list.filter(b => b.status === 'confirmed').sort((a, b) => (a.turnNumber || 9999) - (b.turnNumber || 9999));
+      dateQueueMap.set(dk, { inServiceItems: inSrv, confirmedItems: conf, queue: [...inSrv, ...conf] });
+    }
+
+    const todayEntry = dateQueueMap.get(defaultDateKey) || Array.from(dateQueueMap.values())[0] || { inServiceItems: [], confirmedItems: [], queue: [] };
+    const salonQueue = todayEntry.queue;
+    const inServiceItems = todayEntry.inServiceItems;
+    const confirmedItems = todayEntry.confirmedItems;
 
     const currentItem = inServiceItems[0] || confirmedItems[0] || null;
     const lastCompleted = !currentItem
@@ -2800,6 +2903,8 @@ async function handleApi(req, res, pathname) {
         rec.queueId = `q_${sId}_${rec.code || rec.id}`;
       }
 
+      const dk = rec.isoDate || defaultDateKey;
+      const dq = dateQueueMap.get(dk)?.queue || [];
       const sep = deriveSeparatedStatuses(rec.status);
       rec.bookingStatus = sep.bookingStatus;
       rec.queueStatus = sep.queueStatus;
@@ -2810,13 +2915,54 @@ async function handleApi(req, res, pathname) {
         rec.queuePosition = 1;
         rec.waitingAhead = 0;
       } else if (rec.status === 'confirmed') {
-        const idx = salonQueue.findIndex(q => q.id === rec.id || (q.code && q.code === rec.code));
+        const idx = dq.findIndex(q => q.id === rec.id || (q.code && q.code === rec.code));
         rec.queuePosition = idx >= 0 ? idx + 1 : null;
         rec.waitingAhead = idx >= 0 ? idx : null;
       } else {
         // Skipped, pending, pending_approval, completed, cancelled, rejected do NOT get a misleading 0!
         rec.queuePosition = null;
         rec.waitingAhead = null;
+      }
+
+      // Smart Queue Stage Notifications (5 -> 4 -> 3 -> 2 -> 1 -> turn) with permanent per-booking/session/date idempotency
+      if (notify && (!rec.queueSessionId || rec.queueSessionId === activeSession.id)) {
+        let stage = null;
+        if (rec.status === 'in_service') {
+          stage = 'queue_turn';
+        } else if (rec.status === 'confirmed' && rec.waitingAhead !== null && rec.waitingAhead >= 1 && rec.waitingAhead <= 5) {
+          stage = `queue_${rec.waitingAhead}`;
+        }
+        if (stage && QUEUE_STAGE_MESSAGES[stage]) {
+          if (!rec.sentQueueStages || typeof rec.sentQueueStages !== 'object') rec.sentQueueStages = {};
+          const sessionKey = rec.queueSessionId || activeSession.id;
+          const dedupeKey = `qnotif:${sId}:${sessionKey}:${dk}:${rec.code || rec.id}:${stage}`;
+          if (!rec.sentQueueStages[stage]) {
+            const msg = QUEUE_STAGE_MESSAGES[stage];
+            const deliveryStatus = stage === 'queue_turn' ? 'delivered' : 'sent';
+            pushNotification({
+              recipientRole: 'customer',
+              recipientId: rec.customerPhone || rec.phone || rec.linkedBookingId || rec.id,
+              recipientSalonId: sId,
+              salonId: sId,
+              customerPhone: rec.customerPhone || rec.phone || '',
+              bookingId: rec.linkedBookingId || rec.id,
+              bookingCode: rec.code,
+              turnNumber: rec.turnNumber,
+              queueStage: stage,
+              queueSessionId: sessionKey,
+              isoDate: dk,
+              waitingAhead: rec.waitingAhead,
+              deliveryStatus,
+              persistentDedupe: true,
+              dedupeKey,
+              title: msg.title,
+              text: msg.text,
+              type: 'chime'
+            });
+            rec.sentQueueStages[stage] = { dedupeKey, sentAt: new Date().toISOString(), status: deliveryStatus };
+            rec.lastQueueStageNotified = stage;
+          }
+        }
       }
     });
 
@@ -2931,17 +3077,6 @@ async function handleApi(req, res, pathname) {
     appendQueueAudit(item, 'start_service', 'بدء تقديم الخدمة');
     syncCustomerBookingStatus(item, 'in_service', 'جاري تقديم الخدمة');
     syncSalonQueueState(salonId);
-
-    pushNotification({
-      recipientRole: 'customer',
-      dedupeKey: `queue_start_${item.id}`,
-      title: 'بدأت خدمتك الآن! ✨',
-      text: `بدأت خدمتك الآن في ${item.salonName || 'المشغل'} (رقم الدور #${item.turnNumber}) — جاري تقديم الخدمة 🌸`,
-      bookingId: item.linkedBookingId || item.id,
-      bookingCode: item.code,
-      turnNumber: item.turnNumber,
-      type: 'chime'
-    });
     saveBookingsToDisk();
     broadcastEvent('queue_updated', { salonId, action: 'start', bookingId: item.id, state: db });
     return sendJson(res, 200, { ok: true, item, state: db });
@@ -2984,16 +3119,6 @@ async function handleApi(req, res, pathname) {
         nextWaiting.statusLabel = 'جاري تقديم الخدمة ✨';
         nextWaiting.startedAt = new Date().toISOString();
         syncCustomerBookingStatus(nextWaiting, 'in_service', 'جاري تقديم الخدمة');
-        pushNotification({
-          recipientRole: 'customer',
-          dedupeKey: `queue_turn_${nextWaiting.id}`,
-          title: 'جاء دورك الآن! 🌸',
-          text: `جاء دورك الآن (رقم الدور #${nextWaiting.turnNumber})! ننتظرك 🌸`,
-          bookingId: nextWaiting.linkedBookingId || nextWaiting.id,
-          bookingCode: nextWaiting.code,
-          turnNumber: nextWaiting.turnNumber,
-          type: 'chime'
-        });
       }
     }
     syncSalonQueueState(sId);
@@ -3097,16 +3222,6 @@ async function handleApi(req, res, pathname) {
         nextItem.statusLabel = 'جاري تقديم الخدمة ✨';
         nextItem.startedAt = new Date().toISOString();
         syncCustomerBookingStatus(nextItem, 'in_service', 'جاري تقديم الخدمة');
-        pushNotification({
-          recipientRole: 'customer',
-          dedupeKey: `queue_turn_${nextItem.id}`,
-          title: 'جاء دورك الآن! 🌸',
-          text: `جاء دورك الآن (رقم الدور #${nextItem.turnNumber})! ننتظرك 🌸`,
-          bookingId: nextItem.linkedBookingId || nextItem.id,
-          bookingCode: nextItem.code,
-          turnNumber: nextItem.turnNumber,
-          type: 'chime'
-        });
       }
     }
     syncSalonQueueState(salonId);
@@ -3259,31 +3374,6 @@ async function handleApi(req, res, pathname) {
       syncCustomerBookingStatus(nextWaiting, 'in_service', 'جاري تقديم الخدمة');
     }
     const synced = syncSalonQueueState(salonId);
-
-    if (db.activeBooking && (db.activeBooking.salonId || 'taj_al_aroos') === salonId) {
-      const diff = db.activeBooking.waitingAhead;
-      if ((db.activeBooking.status === 'in_service' || (db.activeBooking.status === 'confirmed' && diff === 0))) {
-        pushNotification({
-          recipientRole: 'customer',
-          title: 'جاء دورك الآن! 🌸',
-          text: `يا قمر، جاء دورك (#${db.activeBooking.turnNumber})! ننتظرك 🌸💖`,
-          bookingId: db.activeBooking.id,
-          bookingCode: db.activeBooking.code,
-          turnNumber: db.activeBooking.turnNumber,
-          type: 'chime'
-        });
-      } else if (diff >= 1 && diff <= 5) {
-        pushNotification({
-          recipientRole: 'customer',
-          title: 'اقترب دورك 🎵',
-          text: `اقترب دورك (#${db.activeBooking.turnNumber}) — المتبقي أمامك ${diff} عميلات 🎵`,
-          bookingId: db.activeBooking.id,
-          bookingCode: db.activeBooking.code,
-          turnNumber: db.activeBooking.turnNumber,
-          type: 'chime'
-        });
-      }
-    }
     saveBookingsToDisk();
     broadcastEvent('queue_updated', { salonId, action: 'advance', state: db });
     return sendJson(res, 200, { ok: true, chimeTriggered: false, currentServing: synced.currentServing, state: db });
@@ -3326,6 +3416,43 @@ async function handleApi(req, res, pathname) {
       };
       saveSalonsToDisk();
     }
+    if (body.paymentSettings && targetSalon) {
+      const ps = body.paymentSettings;
+      const paymentMethod = ['bank_transfer', 'stc_pay', 'mada', 'other'].includes(ps.paymentMethod) ? ps.paymentMethod : 'bank_transfer';
+      const accountHolder = String(ps.accountHolder || '').trim();
+      const bankName = String(ps.bankName || '').trim();
+      const iban = String(ps.iban || '').replace(/\s+/g, '').toUpperCase();
+      const accountNumber = String(ps.accountNumber || '').trim();
+      const otherMethodDetails = String(ps.otherMethodDetails || '').trim();
+      const instructions = String(ps.instructions || '').trim();
+      const requiresDep = (targetSalon.depositPolicy && targetSalon.depositPolicy.type !== 'none') || ps.requireDeposit === true;
+      if (requiresDep) {
+        if (accountHolder.length < 2) {
+          return sendJson(res, 400, { ok: false, error: 'يرجى إدخال اسم صاحب الحساب البنكي' });
+        }
+        if (paymentMethod === 'bank_transfer' && !iban && !accountNumber) {
+          return sendJson(res, 400, { ok: false, error: 'يرجى إدخال رقم الآيبان (IBAN) أو رقم الحساب البنكي' });
+        }
+        if (paymentMethod !== 'bank_transfer' && !iban && !accountNumber && !otherMethodDetails) {
+          return sendJson(res, 400, { ok: false, error: 'يرجى إدخال بيانات وسيلة الدفع المختارة' });
+        }
+        if (iban && !/^[A-Z0-9]{10,34}$/.test(iban)) {
+          return sendJson(res, 400, { ok: false, error: 'صيغة رقم الآيبان (IBAN) غير صحيحة' });
+        }
+      }
+      targetSalon.paymentSettings = {
+        requireDeposit: requiresDep,
+        paymentMethod,
+        accountHolder,
+        bankName,
+        iban,
+        accountNumber,
+        otherMethodDetails,
+        instructions,
+        updatedAt: new Date().toISOString()
+      };
+      saveSalonsToDisk();
+    }
     if (body.toggleEmpId) {
       const emp = db.employees.find(e => e.id === body.toggleEmpId);
       if (emp) emp.available = !emp.available;
@@ -3346,7 +3473,7 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true, salon: targetSalon, state: db });
   }
 
-  // Customer submits deposit/full payment receipt for a booking (sets pending_verification, NOT paid!)
+  // Customer submits deposit/full payment receipt for a booking (sets payment_pending_review, NOT paid!)
   if (method === 'POST' && pathname.match(/^\/api\/bookings\/[^/]+\/payment-submit$/)) {
     const id = decodeURIComponent(pathname.split('/')[3]);
     const body = await parseBody(req);
@@ -3354,20 +3481,61 @@ async function handleApi(req, res, pathname) {
     const mb = db.myBookingsList.find(b => String(b.id) === id || b.code === id);
     if (!rec && !mb) return sendJson(res, 404, { ok: false, error: 'الحجز غير موجود' });
 
-    const total = Number((rec || mb).totalAmount ?? (rec || mb).totalPrice ?? 0);
-    const alreadyPaid = Number((rec || mb).amountPaid || 0);
-    const submittedAmt = Number(body.amount || (rec || mb).requiredDeposit || total);
+    const bookingRef = rec || mb;
+    // Ownership check: prevent uploading proof for another customer's booking
+    const reqCustomerPhone = String(body.customerPhone || '').trim();
+    if (reqCustomerPhone && bookingRef.customerPhone && reqCustomerPhone !== String(bookingRef.customerPhone).trim()) {
+      return sendJson(res, 403, { ok: false, code: 'forbidden_booking_owner', error: 'غير مصرح برفع إثبات دفع لحجز لا تملكه' });
+    }
+    if (bookingRef.paymentStatus === 'paid_verified' || bookingRef.paymentStatus === 'paid') {
+      return sendJson(res, 409, { ok: false, code: 'already_verified', error: 'تم التحقق من دفع هذا الحجز واعتماده مسبقاً' });
+    }
+
+    const salonObj = (db.salons || []).find(s => s.id === bookingRef.salonId);
+    const snapPayDetails = bookingRef.paymentPolicySnapshot?.paymentDetails || (salonObj ? getSalonPaymentConfig(salonObj) : null);
+    if (Number(bookingRef.requiredDeposit || 0) > 0 && (!snapPayDetails || !snapPayDetails.isConfigured)) {
+      return sendJson(res, 400, {
+        ok: false,
+        code: 'payment_settings_incomplete',
+        error: 'بيانات التحويل البنكي للمشغل غير مكتملة حالياً — يرجى التواصل مع المشغل قبل رفع الإثبات'
+      });
+    }
+
+    // Strict receipt file validation: reject Base64 data URLs and arbitrary external URLs
+    const rawReceiptUrl = String(body.receiptUrl || body.transferImage || '').trim();
+    if (!rawReceiptUrl || rawReceiptUrl.startsWith('data:') || !rawReceiptUrl.startsWith('/api/booking-receipts/')) {
+      return sendJson(res, 400, {
+        ok: false,
+        code: 'invalid_receipt_url',
+        error: 'يرجى رفع صورة إثبات الدفع عبر أداة الرفع المعتمدة أولاً'
+      });
+    }
+    const safeReceiptFile = path.basename(decodeURIComponent(rawReceiptUrl.replace('/api/booking-receipts/', '').split('?')[0]));
+    const fullReceiptPath = path.join(UPLOADS_BOOKING_RECEIPTS_DIR, safeReceiptFile);
+    if (!fs.existsSync(fullReceiptPath)) {
+      return sendJson(res, 400, { ok: false, code: 'receipt_file_missing', error: 'ملف إثبات الدفع غير موجود على الخادم — يرجى إعادة الرفع' });
+    }
+
+    const total = Number(bookingRef.totalAmount ?? bookingRef.totalPrice ?? 0);
+    const alreadyPaid = Number(bookingRef.amountPaid || 0);
+    const submittedAmt = Number(body.amount || bookingRef.requiredDeposit || total);
     if (submittedAmt <= 0 || alreadyPaid + submittedAmt > total) {
       return sendJson(res, 400, { ok: false, error: 'المبلغ المدخل غير صالح أو يتجاوز إجمالي قيمة الحجز المتبقية' });
     }
 
-    const methodVal = body.paymentMethod || (rec || mb).paymentMethod || 'bank_transfer';
+    const submittedAt = new Date().toISOString();
+    const methodVal = body.paymentMethod || bookingRef.paymentMethod || 'bank_transfer';
+    const cleanReceiptUrl = `/api/booking-receipts/${safeReceiptFile}`;
     const applySubmit = (obj) => {
       if (!obj) return;
-      obj.paymentStatus = 'pending_verification';
+      obj.paymentStatus = 'payment_pending_review';
       obj.pendingPaymentAmount = submittedAmt;
       obj.paymentMethod = methodVal;
-      if (body.transferImage) obj.transferImage = body.transferImage;
+      obj.receiptUrl = cleanReceiptUrl;
+      obj.receiptFileName = safeReceiptFile;
+      obj.transferImage = cleanReceiptUrl;
+      obj.paymentProofSubmittedAt = submittedAt;
+      obj.paymentRejectionReason = '';
     };
     applySubmit(rec);
     applySubmit(mb);
@@ -3375,97 +3543,128 @@ async function handleApi(req, res, pathname) {
       applySubmit(db.activeBooking);
     }
 
+    const bCode = (rec && rec.code) || (mb && mb.code) || id;
+    const targetSalonId = bookingRef.salonId || 'taj_al_aroos';
     pushNotification({
       recipientRole: 'operator',
-      recipientSalonId: (rec && rec.salonId) || (mb && mb.salonId) || 'taj_al_aroos',
-      dedupeKey: `bk_pay_sub_${(rec && rec.code) || id}_${submittedAmt}`,
-      title: 'إشعار دفع مقدم حجز 💳',
-      text: `أرسلت العميلة إثبات دفع مبلغ ${submittedAmt} ريال للحجز ${(rec && rec.code) || id} — بانتظار المراجعة والتأكيد.`,
+      recipientSalonId: targetSalonId,
+      dedupeKey: `bk_pay_sub_${bCode}_${safeReceiptFile}`,
+      title: '💳 إثبات دفع جديد بانتظار المراجعة',
+      text: `أرسلت ${bookingRef.customerName || 'العميلة'} إثبات دفع بمبلغ ${submittedAmt} ريال للحجز ${bCode} — بانتظار المراجعة.`,
       bookingId: (mb && mb.id) || id,
-      bookingCode: (rec && rec.code) || id,
+      bookingCode: bCode,
       type: 'payment_verification'
     });
     saveBookingsToDisk();
-    broadcastEvent('booking_payment_updated', { bookingId: id, state: db });
-    return sendJson(res, 200, { ok: true, state: db });
+    broadcastEvent('booking_payment_updated', { bookingId: id, salonId: targetSalonId, state: db });
+    return sendJson(res, 200, { ok: true, paymentStatus: 'payment_pending_review', receiptUrl: cleanReceiptUrl, state: db });
   }
 
-  // Operator confirms or rejects/refunds booking payment (ONLY way paymentStatus becomes partially_paid or paid)
+  // Operator confirms or rejects/refunds booking payment (ONLY way paymentStatus becomes paid_verified)
   if (method === 'POST' && pathname.match(/^\/api\/bookings\/[^/]+\/payment-confirm$/)) {
     const id = decodeURIComponent(pathname.split('/')[3]);
     const body = await parseBody(req);
-    const salonId = body.salonId || 'taj_al_aroos';
+    const salonId = String(body.salonId || '').trim();
     const rec = db.receptionBookings.find(r => !r.isGift && (String(r.id) === id || r.code === id || r.linkedBookingId === id));
     const mb = db.myBookingsList.find(b => String(b.id) === id || b.code === id);
     if (!rec && !mb) return sendJson(res, 404, { ok: false, error: 'الحجز غير موجود' });
-    const targetSalonId = (rec && rec.salonId) || (mb && mb.salonId) || 'taj_al_aroos';
-    if (!db.isTestingMode && targetSalonId !== salonId) {
-      return sendJson(res, 403, { ok: false, error: 'غير مصرح بتأكيد دفع حجز لمشغل آخر 🔒' });
+    const bookingRef = rec || mb;
+    const targetSalonId = bookingRef.salonId || 'taj_al_aroos';
+    if (!salonId || targetSalonId !== salonId) {
+      return sendJson(res, 403, { ok: false, error: 'غير مصرح بمراجعة إثبات دفع لحجز مشغل آخر 🔒' });
     }
 
-    const total = Number((rec || mb).totalAmount ?? (rec || mb).totalPrice ?? 0);
-    const prevPaid = Number((rec || mb).amountPaid || 0);
+    const total = Number(bookingRef.totalAmount ?? bookingRef.totalPrice ?? 0);
+    const prevPaid = Number(bookingRef.amountPaid || 0);
+    const reviewedAt = new Date().toISOString();
+    const reviewedBy = String(body.reviewedBy || 'موظف الاستقبال').trim();
 
     if (body.refund === true) {
       const applyRefund = (obj) => {
         if (!obj) return;
-        obj.paymentStatus = 'refunded';
+        obj.paymentStatus = 'refund_pending';
         obj.amountPaid = 0;
         obj.remainingAmount = total;
+        obj.paymentReviewedBy = reviewedBy;
+        obj.paymentReviewedAt = reviewedAt;
         if (!Array.isArray(obj.paymentTransactions)) obj.paymentTransactions = [];
-        obj.paymentTransactions.unshift({ id: `tx_${Date.now()}`, type: 'refund', amount: prevPaid, status: 'refunded', timestamp: new Date().toISOString() });
+        obj.paymentTransactions.unshift({ id: `tx_${Date.now()}`, type: 'refund', amount: prevPaid, status: 'refund_pending', reviewedBy, timestamp: reviewedAt });
       };
       applyRefund(rec);
       applyRefund(mb);
       if (db.activeBooking && (db.activeBooking.id === (mb && mb.id) || db.activeBooking.code === (rec && rec.code))) applyRefund(db.activeBooking);
       saveBookingsToDisk();
-      broadcastEvent('booking_payment_updated', { bookingId: id, state: db });
+      broadcastEvent('booking_payment_updated', { bookingId: id, salonId: targetSalonId, state: db });
       return sendJson(res, 200, { ok: true, state: db });
     }
 
-    if (body.received === false) {
-      const fallbackStatus = prevPaid > 0 ? 'partially_paid' : 'unpaid';
+    if (body.received === false || body.action === 'reject') {
+      const reason = String(body.rejectionReason || '').trim();
+      if (reason.length < 3) {
+        return sendJson(res, 400, { ok: false, code: 'rejection_reason_required', error: 'يرجى كتابة سبب رفض إثبات الدفع (3 أحرف على الأقل)' });
+      }
       const applyRejectPay = (obj) => {
         if (!obj) return;
-        obj.paymentStatus = fallbackStatus;
+        obj.paymentStatus = 'payment_rejected';
+        obj.paymentRejectionReason = reason;
+        obj.paymentReviewedBy = reviewedBy;
+        obj.paymentReviewedAt = reviewedAt;
         obj.pendingPaymentAmount = 0;
       };
       applyRejectPay(rec);
       applyRejectPay(mb);
       if (db.activeBooking && (db.activeBooking.id === (mb && mb.id) || db.activeBooking.code === (rec && rec.code))) applyRejectPay(db.activeBooking);
+      const bCode = (rec && rec.code) || (mb && mb.code) || id;
       pushNotification({
         recipientRole: 'customer',
-        title: 'لم يتم تأكيد الدفع ⚠️',
-        text: `أفاد المشغل بعدم تأكيد وصول مبلغ الحجز ${(rec && rec.code) || id}. يرجى المراجعة.`,
+        recipientSalonId: targetSalonId,
+        salonId: targetSalonId,
+        customerPhone: bookingRef.customerPhone || '',
+        dedupeKey: `bk_pay_rej_${bCode}_${reviewedAt}`,
+        title: '⚠️ لم يتم قبول إثبات الدفع',
+        text: `⚠️ لم يتم قبول إثبات الدفع. السبب: ${reason}. يمكنك رفع إثبات جديد.`,
         bookingId: (mb && mb.id) || id,
-        bookingCode: (rec && rec.code) || id,
-        type: 'payment_unconfirmed'
+        bookingCode: bCode,
+        type: 'payment_rejected'
       });
       saveBookingsToDisk();
-      return sendJson(res, 200, { ok: true, state: db });
+      broadcastEvent('booking_payment_updated', { bookingId: id, salonId: targetSalonId, state: db });
+      return sendJson(res, 200, { ok: true, paymentStatus: 'payment_rejected', rejectionReason: reason, state: db });
     }
 
-    const payAmt = Number(body.paidAmount !== undefined ? body.paidAmount : ((rec || mb).pendingPaymentAmount || (rec || mb).requiredDeposit || (total - prevPaid)));
+    // Approve & verify payment (idempotency guard against double-approval)
+    const reqDep = Number(bookingRef.requiredDeposit || 0);
+    if (bookingRef.paymentStatus === 'paid_verified' || (bookingRef.paymentStatus === 'paid' && prevPaid >= reqDep)) {
+      return sendJson(res, 409, { ok: false, code: 'already_verified', error: 'تمت مراجعة وقبول إثبات الدفع مسبقاً' });
+    }
+    if (reqDep > 0 && !bookingRef.receiptUrl && body.manualCashOverride !== true) {
+      return sendJson(res, 400, { ok: false, code: 'receipt_required', error: 'لا يوجد إثبات دفع مرفق لمراجعته واعتماده' });
+    }
+
+    const payAmt = Number(body.paidAmount !== undefined ? body.paidAmount : (bookingRef.pendingPaymentAmount || reqDep || (total - prevPaid)));
     if (isNaN(payAmt) || payAmt <= 0 || prevPaid + payAmt > total) {
       return sendJson(res, 400, { ok: false, error: 'مبلغ الدفع غير صالح أو يتجاوز المتبقي من إجمالي الحجز' });
     }
     const newPaid = Math.round((prevPaid + payAmt) * 100) / 100;
     const newRem = Math.max(0, Math.round((total - newPaid) * 100) / 100);
-    const newStatus = newRem <= 0 ? 'paid' : 'partially_paid';
     const tx = {
       id: `tx_${Date.now()}`,
       amount: payAmt,
-      method: (rec || mb).paymentMethod || 'bank_transfer',
+      method: bookingRef.paymentMethod || 'bank_transfer',
       type: newRem <= 0 ? 'full_or_final' : 'deposit',
-      status: 'confirmed',
-      timestamp: new Date().toISOString()
+      status: 'paid_verified',
+      reviewedBy,
+      timestamp: reviewedAt
     };
 
     const applyConfirm = (obj) => {
       if (!obj) return;
       obj.amountPaid = newPaid;
       obj.remainingAmount = newRem;
-      obj.paymentStatus = newStatus;
+      obj.paymentStatus = 'paid_verified';
+      obj.paymentRejectionReason = '';
+      obj.paymentReviewedBy = reviewedBy;
+      obj.paymentReviewedAt = reviewedAt;
       obj.pendingPaymentAmount = 0;
       if (!Array.isArray(obj.paymentTransactions)) obj.paymentTransactions = [];
       obj.paymentTransactions.unshift(tx);
@@ -3476,18 +3675,40 @@ async function handleApi(req, res, pathname) {
       applyConfirm(db.activeBooking);
     }
 
+    // Activate booking & queue turn once deposit requirement is satisfied
+    if (rec && (rec.status === 'pending' || rec.status === 'pending_approval')) {
+      rec.status = 'confirmed';
+      rec.statusLabel = 'مقبول';
+      rec.acceptedAt = reviewedAt;
+      if (mb) {
+        mb.status = 'confirmed';
+        mb.statusLabel = 'تم قبول الحجز';
+        mb.acceptedAt = reviewedAt;
+      }
+      if (db.activeBooking && (db.activeBooking.id === (mb && mb.id) || db.activeBooking.code === rec.code)) {
+        db.activeBooking.status = 'confirmed';
+        db.activeBooking.statusLabel = 'تم قبول الحجز';
+      }
+      syncSalonQueueState(targetSalonId);
+    }
+
+    const bCode = (rec && rec.code) || (mb && mb.code) || id;
     pushNotification({
       recipientRole: 'customer',
-      dedupeKey: `bk_pay_ok_${(rec && rec.code) || id}_${newPaid}`,
-      title: newStatus === 'paid' ? 'تم تأكيد دفع كامل المبلغ ✅' : 'تم تأكيد دفع المقدم ✅',
-      text: `تم تأكيد استلام مبلغ ${payAmt} ريال للحجز ${(rec && rec.code) || id}. المتبقي: ${newRem} ريال.`,
+      recipientSalonId: targetSalonId,
+      salonId: targetSalonId,
+      customerPhone: bookingRef.customerPhone || '',
+      persistentDedupe: true,
+      dedupeKey: `bk_pay_ok_${bCode}_${newPaid}`,
+      title: '✅ تم تأكيد استلام المقدم بنجاح',
+      text: `✅ تم تأكيد استلام المقدم بنجاح، وتم اعتماد حجزك. (${bCode} — ${payAmt} ريال)`,
       bookingId: (mb && mb.id) || id,
-      bookingCode: (rec && rec.code) || id,
+      bookingCode: bCode,
       type: 'payment_confirmed'
     });
     saveBookingsToDisk();
-    broadcastEvent('booking_payment_updated', { bookingId: id, state: db });
-    return sendJson(res, 200, { ok: true, amountPaid: newPaid, remainingAmount: newRem, paymentStatus: newStatus, state: db });
+    broadcastEvent('booking_payment_updated', { bookingId: id, salonId: targetSalonId, state: db });
+    return sendJson(res, 200, { ok: true, amountPaid: newPaid, remainingAmount: newRem, paymentStatus: 'paid_verified', state: db });
   }
 
   // Update Workshop Phone or Location (with validation & persistence)
@@ -3547,21 +3768,7 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true, salon, state: db });
   }
 
-  function getCairoNowInfo() {
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Africa/Cairo',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hour12: false
-    }).formatToParts(now);
-    const map = {};
-    parts.forEach(p => { map[p.type] = p.value; });
-    const isoDate = `${map.year}-${map.month}-${map.day}`;
-    const hour = Number(map.hour) % 24;
-    const minute = Number(map.minute);
-    return { isoDate, hour, minute, year: Number(map.year), month: Number(map.month), day: Number(map.day) };
-  }
-
+  // Unified Availability Engine uses getZonedNowInfo(timezone) defined at module scope
   function parseTimeLabelToMinutes(str) {
     if (!str) return null;
     const raw = String(str).trim();
@@ -3614,7 +3821,7 @@ async function handleApi(req, res, pathname) {
   function buildSalonAvailableSlots(salon, opts = {}) {
     const daysAr = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     const monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-    const timezone = salon.timezone || 'Africa/Cairo';
+    const timezone = getSalonTimezone(salon);
 
     const serviceIds = Array.isArray(opts.serviceIds) ? opts.serviceIds.filter(Boolean) : [];
     let durationMinutes = 30;
@@ -3626,11 +3833,26 @@ async function handleApi(req, res, pathname) {
     }
 
     const rawEmp = (opts.employeeName || '').trim();
-    const employeeName = (rawEmp === 'أي موظفة متاحة' || rawEmp === 'بدون تفضيل') ? '' : rawEmp;
-    const selectedEmp = employeeName
-      ? (db.employees || []).find(e => e.name === employeeName && (!e.salonId || e.salonId === salon.id) && e.status !== 'deleted')
+    const employeeName = (rawEmp === 'أي موظفة متاحة' || rawEmp === 'بدون تفضيل' || rawEmp === 'بدون تفضيل موظفة محددة') ? '' : rawEmp;
+    const reqEmpId = (opts.employeeId || '').trim();
+    const activeSalonEmps = (db.employees || []).filter(e =>
+      (!e.salonId || e.salonId === salon.id) &&
+      e.available !== false &&
+      e.isActive !== false &&
+      e.status !== 'deleted' &&
+      e.status !== 'inactive'
+    );
+    const eligibleEmps = activeSalonEmps.filter(e => {
+      if (serviceIds.length === 0) return true;
+      if (!Array.isArray(e.serviceIds) || e.serviceIds.length === 0) return true;
+      const empSvcSet = new Set(e.serviceIds.map(String));
+      return serviceIds.some(id => empSvcSet.has(String(id)));
+    });
+    const selectedEmp = (reqEmpId || employeeName)
+      ? activeSalonEmps.find(e => (reqEmpId && e.id === reqEmpId) || (employeeName && e.name === employeeName))
       : null;
-    const empUnavailable = !!(employeeName && (!selectedEmp || selectedEmp.available === false));
+    const empServiceMismatch = !!(selectedEmp && serviceIds.length > 0 && Array.isArray(selectedEmp.serviceIds) && selectedEmp.serviceIds.length > 0 && !serviceIds.some(id => selectedEmp.serviceIds.map(String).includes(String(id))));
+    const empUnavailable = !!((reqEmpId || employeeName) && (!selectedEmp || empServiceMismatch));
 
     const { startMin: workStartMin, endMin: workEndMin } = parseSalonHoursToMinutes(salon);
     const stepMin = 30;
@@ -3639,28 +3861,37 @@ async function handleApi(req, res, pathname) {
       candidateSlots.push(formatMinutesToArabicSlot(m));
     }
 
-    const cairoNow = getCairoNowInfo();
+    const cairoNow = getZonedNowInfo(timezone);
     const nowMinutes = cairoNow.hour * 60 + cairoNow.minute;
     const advanceWindowDays = Math.max(1, Math.min(60, Number(salon.advanceWindowDays || db.advanceBookingDays || 14)));
     const closedDays = Array.isArray(salon.closedDays) ? salon.closedDays : [];
     const holidays = Array.isArray(salon.holidays) ? salon.holidays : [];
     const empOffDays = (selectedEmp && Array.isArray(selectedEmp.offDays)) ? selectedEmp.offDays : [];
 
-    // Build day-indexed occupied ranges [startMin, endMin]
+    // Build day-indexed occupied ranges [startMin, endMin] from ALL active blocking bookings & gifts
     const exclId = opts.excludeBookingId ? String(opts.excludeBookingId).trim() : '';
+    const nonBlockingStatuses = new Set(['cancelled', 'rejected', 'completed', 'no_show', 'cancelled_permanently']);
     const salonBookings = (db.receptionBookings || []).filter(b =>
       !b.isGift &&
       (b.salonId || 'taj_al_aroos') === salon.id &&
-      b.status !== 'cancelled' &&
-      b.status !== 'rejected' &&
+      !nonBlockingStatuses.has(b.status) &&
+      !nonBlockingStatuses.has(b.bookingStatus) &&
       (!exclId || (String(b.id) !== exclId && String(b.linkedBookingId || '') !== exclId && String(b.code || '') !== exclId))
     );
     const salonGifts = (db.giftsList || []).filter(g =>
       (g.salonId || 'taj_al_aroos') === salon.id &&
       g.recipientStatus !== 'rejected' &&
       g.recipientStatus !== 'declined' &&
-      g.paymentStatus !== 'cancelled'
+      g.recipientStatus !== 'completed' &&
+      g.paymentStatus !== 'cancelled' &&
+      g.status !== 'cancelled' &&
+      (!exclId || (String(g.id) !== exclId && String(g.code || '') !== exclId))
     );
+    const salonCap = Math.max(1, eligibleEmps.length);
+    const normEmpLabel = (v) => {
+      const s = String(v || '').trim();
+      return (s === 'أي موظفة متاحة' || s === 'بدون تفضيل' || s === 'بدون تفضيل موظفة محددة') ? '' : s;
+    };
 
     const dates = [];
     for (let offset = 0; offset < advanceWindowDays; offset++) {
@@ -3675,21 +3906,34 @@ async function handleApi(req, res, pathname) {
       const isEmpOff = empUnavailable || empOffDays.includes(dayOfWeek) || empOffDays.includes(isoDate);
 
       // Collect existing occupied intervals for this day
-      const occupiedRanges = [];
+      const occupiedItems = [];
       salonBookings.forEach(b => {
-        const sameDay = (b.isoDate && b.isoDate === isoDate) || (!b.isoDate && b.date === label);
+        const bIso = b.appointmentIsoDate || b.isoDate;
+        const sameDay = (bIso && bIso === isoDate) || (!bIso && b.date === label);
         if (!sameDay) return;
-        if (employeeName && b.employeeName && b.employeeName !== employeeName) return;
         const bStart = Number.isFinite(Number(b.startMinute)) ? Number(b.startMinute) : parseTimeLabelToMinutes(b.time);
         if (bStart === null) return;
         const bDur = Number(b.durationMinutes) > 0 ? Number(b.durationMinutes) : 30;
-        occupiedRanges.push([bStart, bStart + bDur]);
+        occupiedItems.push({
+          start: bStart,
+          end: bStart + bDur,
+          empId: String(b.employeeId || '').trim(),
+          empName: normEmpLabel(b.employeeName)
+        });
       });
       salonGifts.forEach(g => {
-        if (g.date !== label && g.isoDate !== isoDate) return;
-        const gStart = parseTimeLabelToMinutes(g.time);
+        const gIso = g.appointmentIsoDate || g.isoDate;
+        const sameGiftDay = (gIso && gIso === isoDate) || (!gIso && g.date === label);
+        if (!sameGiftDay) return;
+        const gStart = Number.isFinite(Number(g.startMinute)) ? Number(g.startMinute) : parseTimeLabelToMinutes(g.time);
         if (gStart === null) return;
-        occupiedRanges.push([gStart, gStart + 60]);
+        const gDur = Number(g.durationMinutes) > 0 ? Number(g.durationMinutes) : 60;
+        occupiedItems.push({
+          start: gStart,
+          end: gStart + gDur,
+          empId: String(g.employeeId || '').trim(),
+          empName: normEmpLabel(g.employeeName)
+        });
       });
 
       const slots = (isClosedDay || isEmpOff) ? [] : candidateSlots
@@ -3697,7 +3941,18 @@ async function handleApi(req, res, pathname) {
         .map(sl => {
           const slStart = sl.startMinute;
           const slEnd = slStart + durationMinutes;
-          const overlaps = occupiedRanges.some(([oStart, oEnd]) => slStart < oEnd && oStart < slEnd);
+          const overlapping = occupiedItems.filter(o => slStart < o.end && o.start < slEnd);
+          let overlaps = false;
+          if (selectedEmp) {
+            const directConflict = overlapping.some(o =>
+              (o.empId && o.empId === selectedEmp.id) ||
+              (o.empName && o.empName === selectedEmp.name)
+            );
+            const capacityFull = overlapping.length >= salonCap;
+            overlaps = directConflict || capacityFull;
+          } else {
+            overlaps = overlapping.length >= salonCap;
+          }
           return {
             ...sl,
             endMinute: slEnd,
@@ -3744,8 +3999,9 @@ async function handleApi(req, res, pathname) {
     const rawSrv = qUrl.searchParams.get('serviceIds') || '';
     const serviceIds = rawSrv ? rawSrv.split(',').map(x => x.trim()).filter(Boolean) : [];
     const employeeName = qUrl.searchParams.get('employeeName') || '';
+    const employeeId = qUrl.searchParams.get('employeeId') || '';
     const excludeBookingId = qUrl.searchParams.get('excludeBookingId') || '';
-    const result = buildSalonAvailableSlots(salon, { serviceIds, employeeName, excludeBookingId });
+    const result = buildSalonAvailableSlots(salon, { serviceIds, employeeName, employeeId, excludeBookingId });
     return sendJson(res, 200, {
       ok: true,
       isClosed: false,
@@ -3810,61 +4066,107 @@ async function handleApi(req, res, pathname) {
     }
     const body = await parseBody(req);
     const giftSalon = db.salons.find(s => s.id === (body.salonId || 'taj_al_aroos'));
-    if (giftSalon && (giftSalon.isTemporarilyClosed || giftSalon.isOpen === false)) {
+    if (!giftSalon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (giftSalon.isTemporarilyClosed || giftSalon.isOpen === false) {
       return sendJson(res, 409, { ok: false, error: 'المشغل مغلق مؤقتًا ولا يستقبل طلبات الهدايا حاليًا' });
     }
     if (!body.senderName || !body.recipientName || !/^05\d{8}$/.test(body.recipientPhone || '')) {
       return sendJson(res, 400, { ok: false, error: 'يرجى التحقق من اسم المرسل والمستفيدة ورقم جوال يبدأ بـ 05 (10 أرقام).' });
     }
-    let newId = db.nextIdCounter++;
-    while (
-      db.salons.some(s => s.id === `salon_${newId}`) ||
-      (db.receptionBookings || []).some(b => b.salonId === `salon_${newId}`) ||
-      (db.offers || []).some(o => o.salonId === `salon_${newId}`)
-    ) {
-      newId = db.nextIdCounter++;
-    }
-    const servicesList = Array.isArray(body.services) && body.services.length > 0 ? body.services : ['قص الشعر'];
-    const total = Number(body.totalPrice) || 150;
-    const shareToken = crypto.randomBytes(8).toString('hex');
-    const gift = {
-      id: newId,
-      code: `#GIFT${newId}`,
-      shareToken,
-      shareUrl: `/?gift=${newId}&token=${shareToken}`,
-      salonId: body.salonId || 'taj_al_aroos',
-      salonName: body.salonName || 'تاج العروس',
-      services: servicesList.map(name => ({ name, done: false })),
-      serviceLabel: servicesList.join(' + '),
-      date: body.date || 'الأحد 22 نوفمبر',
-      time: body.time || '4:00 م',
-      totalPrice: total,
-      senderName: body.senderName.trim(),
-      recipientName: body.recipientName.trim(),
-      recipientPhone: body.recipientPhone.trim(),
-      notes: (body.message || 'هدية خاصة').slice(0, 150),
-      salonApproved: true,
-      recipientStatus: 'pending_recipient',
-      giftStatus: 'awaiting_recipient',
-      paymentStatus: 'pending_payment',
-      transferReported: false,
-      transferImage: '',
-      iban: 'SA4480000201608010000001',
-      bankName: 'مصرف الراجحي',
-      createdAt: new Date().toISOString()
-    };
-    db.giftsList.unshift(gift);
-    saveBookingsToDisk();
-    pushNotification({
-      recipientRole: 'customer',
-      title: 'تم إنشاء الهدية بنجاح 🎁',
-      text: `تم إنشاء هديتك (${gift.code}) إلى ${gift.recipientName} في ${gift.salonName}. أرسل رابط الهدية عبر واتساب للحصول على موافقتها!`,
-      bookingId: newId,
-      bookingCode: gift.code,
-      type: 'gift_created'
+
+    return withSalonLock(giftSalon.id, async () => {
+      const servicesList = Array.isArray(body.services) && body.services.length > 0 ? body.services : ['قص الشعر'];
+      const serviceIds = Array.isArray(body.serviceIds) && body.serviceIds.length > 0
+        ? body.serviceIds
+        : (db.services || []).filter(s => servicesList.includes(s.name)).map(s => s.id);
+      const avail = buildSalonAvailableSlots(giftSalon, { serviceIds });
+      const chosenIso = (body.isoDate || '').trim();
+      const chosenDate = (body.date || '').trim();
+      const chosenTime = (body.time || '').trim();
+
+      let matchedDay = null;
+      let matchedSlot = null;
+      if (chosenIso || chosenDate) {
+        if (chosenIso && chosenIso < avail.cairoNow.isoDate) {
+          return sendJson(res, 400, { ok: false, error: 'لا يمكن حجز موعد هدية في تاريخ ماضٍ' });
+        }
+        matchedDay = avail.dates.find(d => (chosenIso && d.isoDate === chosenIso) || (!chosenIso && d.label === chosenDate));
+        if (matchedDay) {
+          if (matchedDay.isClosedDay) {
+            return sendJson(res, 409, { ok: false, error: 'المشغل مغلق أو في إجازة في هذا اليوم' });
+          }
+          const reqStartMin = parseTimeLabelToMinutes(chosenTime);
+          matchedSlot = matchedDay.slots.find(sl => sl.full === chosenTime || sl.shortTime === chosenTime || (reqStartMin !== null && sl.startMinute === reqStartMin));
+          if (!matchedSlot || !matchedSlot.available) {
+            return sendJson(res, 409, { ok: false, code: 'slot_unavailable', error: 'الموعد المختار للهدية غير متاح أو محجوز مسبقاً — يرجى اختيار موعد آخر' });
+          }
+        }
+      }
+
+      let newId = db.nextIdCounter++;
+      while (
+        db.salons.some(s => s.id === `salon_${newId}`) ||
+        (db.receptionBookings || []).some(b => b.salonId === `salon_${newId}`) ||
+        (db.offers || []).some(o => o.salonId === `salon_${newId}`)
+      ) {
+        newId = db.nextIdCounter++;
+      }
+      const total = Number(body.totalPrice) || 150;
+      const shareToken = crypto.randomBytes(8).toString('hex');
+      const fallbackDay = avail.dates.find(d => d.hasAvailableSlots) || avail.dates[0];
+      const finalIsoDate = matchedDay ? matchedDay.isoDate : (chosenIso || (fallbackDay && fallbackDay.isoDate) || avail.cairoNow.isoDate);
+      const finalDateLabel = matchedDay ? matchedDay.label : (chosenDate || (fallbackDay && fallbackDay.label) || finalIsoDate);
+      const finalTimeLabel = matchedSlot ? matchedSlot.full : (chosenTime || (fallbackDay && fallbackDay.slots.find(s => s.available)?.full) || '4:00 م');
+      const finalStartMin = matchedSlot ? matchedSlot.startMinute : parseTimeLabelToMinutes(finalTimeLabel);
+      const finalDuration = avail.durationMinutes || 60;
+
+      const gift = {
+        id: newId,
+        code: `#GIFT${newId}`,
+        shareToken,
+        shareUrl: `/?gift=${newId}&token=${shareToken}`,
+        salonId: giftSalon.id,
+        salonName: body.salonName || giftSalon.name,
+        services: servicesList.map(name => ({ name, done: false })),
+        serviceIds,
+        serviceLabel: servicesList.join(' + '),
+        date: finalDateLabel,
+        isoDate: finalIsoDate,
+        appointmentIsoDate: finalIsoDate,
+        time: finalTimeLabel,
+        startMinute: finalStartMin,
+        endMinute: finalStartMin !== null ? finalStartMin + finalDuration : null,
+        durationMinutes: finalDuration,
+        timezone: getSalonTimezone(giftSalon),
+        totalPrice: total,
+        senderName: body.senderName.trim(),
+        recipientName: body.recipientName.trim(),
+        recipientPhone: body.recipientPhone.trim(),
+        notes: (body.message || 'هدية خاصة').slice(0, 150),
+        salonApproved: true,
+        recipientStatus: 'pending_recipient',
+        giftStatus: 'awaiting_recipient',
+        paymentStatus: 'pending_payment',
+        transferReported: false,
+        transferImage: '',
+        iban: (giftSalon.paymentSettings && giftSalon.paymentSettings.iban) || 'SA4480000201608010000001',
+        bankName: (giftSalon.paymentSettings && giftSalon.paymentSettings.bankName) || 'مصرف الراجحي',
+        rescheduleHistory: [],
+        createdAt: new Date().toISOString()
+      };
+      db.giftsList.unshift(gift);
+      saveBookingsToDisk();
+      pushNotification({
+        recipientRole: 'customer',
+        title: 'تم إنشاء الهدية بنجاح 🎁',
+        text: `تم إنشاء هديتك (${gift.code}) إلى ${gift.recipientName} في ${gift.salonName} (${gift.date} — ${gift.time}). أرسل رابط الهدية عبر واتساب للحصول على موافقتها!`,
+        bookingId: newId,
+        bookingCode: gift.code,
+        type: 'gift_created'
+      });
+      broadcastEvent('gift_created', { giftId: newId, state: db });
+      return sendJson(res, 200, { ok: true, gift, shareUrl: gift.shareUrl, state: db });
     });
-    broadcastEvent('gift_created', { giftId: newId, state: db });
-    return sendJson(res, 200, { ok: true, gift, shareUrl: gift.shareUrl, state: db });
   }
 
   if (method === 'POST' && pathname.match(/^\/api\/gifts\/\d+\/recipient-action$/)) {
@@ -3886,7 +4188,26 @@ async function handleApi(req, res, pathname) {
       if (gift.recipientStatus === 'accepted' || gift.recipientStatus === 'declined' || gift.recipientStatus === 'rejected') {
         return sendJson(res, 400, { ok: false, error: 'تم تسجيل رد المستفيدة على هذه الهدية مسبقاً' });
       }
+      const gSalon = db.salons.find(s => s.id === gift.salonId);
+      if (gSalon && (gSalon.isTemporarilyClosed || gSalon.isOpen === false)) {
+        return sendJson(res, 409, { ok: false, error: 'المشغل مغلق مؤقتًا ولا يمكن تأكيد الموعد حالياً' });
+      }
+      if (gSalon && gift.isoDate) {
+        const gAvail = buildSalonAvailableSlots(gSalon, { serviceIds: gift.serviceIds || [], excludeBookingId: String(gift.id) });
+        if (gift.isoDate < gAvail.cairoNow.isoDate) {
+          return sendJson(res, 409, { ok: false, code: 'gift_slot_past', error: 'انتهى موعد الهدية المحدد — يرجى اختيار موعد جديد متاح عبر زر تغيير الموعد' });
+        }
+        const gDay = gAvail.dates.find(d => d.isoDate === gift.isoDate);
+        if (gDay) {
+          const reqStart = Number.isFinite(Number(gift.startMinute)) ? Number(gift.startMinute) : parseTimeLabelToMinutes(gift.time);
+          const gSlot = gDay.slots.find(sl => sl.full === gift.time || sl.shortTime === gift.time || (reqStart !== null && sl.startMinute === reqStart));
+          if (gDay.isClosedDay || !gSlot || !gSlot.available) {
+            return sendJson(res, 409, { ok: false, code: 'gift_slot_unavailable', error: 'الموعد المحدد للهدية لم يعد متاحاً — يرجى اختيار موعد بديل عبر زر تغيير الموعد' });
+          }
+        }
+      }
       gift.recipientStatus = 'accepted';
+      gift.acceptedAt = new Date().toISOString();
       gift.giftStatus = 'pending_payment';
       gift.paymentStatus = 'pending_payment'; // Always remains unpaid until verified payment!
       appendGiftAudit('recipient_accepted', 'قبول الهدية من المستفيدة');
@@ -3976,7 +4297,8 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 400, { ok: false, error: 'يوجد طلب تغيير موعد قيد المراجعة بالفعل لهذه الهدية' });
       }
       const salon = db.salons.find(s => s.id === gift.salonId);
-      if (salon && (salon.isTemporarilyClosed || salon.isOpen === false)) {
+      if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+      if (salon.isTemporarilyClosed || salon.isOpen === false) {
         return sendJson(res, 409, { ok: false, error: 'المشغل مغلق مؤقتًا ولا يمكن طلب موعد جديد حاليًا' });
       }
       const newDate = (body.newDate || '').trim();
@@ -3985,37 +4307,39 @@ async function handleApi(req, res, pathname) {
       if (!newDate || !newTime) {
         return sendJson(res, 400, { ok: false, error: 'يرجى اختيار التاريخ والوقت البديل' });
       }
-      // Prevent past dates
-      const todayCairo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-      if (newIsoDate && newIsoDate < todayCairo) {
+      const tz = getSalonTimezone(salon);
+      const nowZoned = getZonedNowInfo(tz);
+      if (newIsoDate && newIsoDate < nowZoned.isoDate) {
         return sendJson(res, 400, { ok: false, error: 'لا يمكن اختيار تاريخ سابق' });
       }
-      // Check availability against active bookings and gifts for this salon
-      const isSlotTaken = (db.receptionBookings || []).some(b =>
-        (b.salonId || 'taj_al_aroos') === gift.salonId &&
-        b.status !== 'cancelled' && b.status !== 'rejected' &&
-        b.date === newDate && b.time === newTime && b.id !== gift.id
-      ) || (db.giftsList || []).some(g =>
-        (g.salonId || 'taj_al_aroos') === gift.salonId &&
-        g.id !== gift.id && g.recipientStatus !== 'rejected' && g.recipientStatus !== 'declined' &&
-        g.date === newDate && g.time === newTime
-      );
-      if (isSlotTaken) {
-        return sendJson(res, 409, { ok: false, error: 'الموعد المختار محجوز مسبقاً، يرجى اختيار موعد آخر متاح' });
+      const avail = buildSalonAvailableSlots(salon, { serviceIds: gift.serviceIds || [], excludeBookingId: String(gift.id) });
+      const dayObj = avail.dates.find(d => (newIsoDate && d.isoDate === newIsoDate) || (!newIsoDate && d.label === newDate));
+      if (!dayObj || dayObj.isClosedDay) {
+        return sendJson(res, 409, { ok: false, error: 'المشغل مغلق أو في إجازة في اليوم المختار' });
+      }
+      const reqStartMin = parseTimeLabelToMinutes(newTime);
+      const matchedSlot = dayObj.slots.find(sl => sl.full === newTime || sl.shortTime === newTime || (reqStartMin !== null && sl.startMinute === reqStartMin));
+      if (!matchedSlot || !matchedSlot.available) {
+        return sendJson(res, 409, { ok: false, code: 'slot_unavailable', error: 'الموعد المختار غير متاح أو محجوز مسبقاً، يرجى اختيار موعد آخر متاح' });
       }
 
       // Preserve original date/time until approved!
       if (!gift.originalDate) gift.originalDate = gift.date;
       if (!gift.originalTime) gift.originalTime = gift.time;
-      gift.requestedDate = newDate;
-      gift.requestedTime = newTime;
+      if (!gift.originalIsoDate && gift.isoDate) gift.originalIsoDate = gift.isoDate;
+      gift.requestedDate = dayObj.label;
+      gift.requestedIsoDate = dayObj.isoDate;
+      gift.requestedTime = matchedSlot.full;
+      gift.requestedStartMinute = matchedSlot.startMinute;
+      gift.requestedEndMinute = matchedSlot.endMinute;
       gift.rescheduleStatus = 'pending_approval';
-      appendGiftAudit('reschedule_requested', `طلب تغيير الموعد من (${gift.date} ${gift.time}) إلى (${newDate} ${newTime})`);
+      appendGiftAudit('reschedule_requested', `طلب تغيير الموعد من (${gift.date} ${gift.time}) إلى (${dayObj.label} ${matchedSlot.full})`);
 
       if (rec) {
         rec.rescheduleStatus = 'pending_approval';
-        rec.requestedDate = newDate;
-        rec.requestedTime = newTime;
+        rec.requestedDate = dayObj.label;
+        rec.requestedIsoDate = dayObj.isoDate;
+        rec.requestedTime = matchedSlot.full;
       }
 
       pushNotification({
@@ -4058,20 +4382,37 @@ async function handleApi(req, res, pathname) {
 
     if (body.decision === 'approve') {
       const targetDate = gift.requestedDate;
+      const targetIso = gift.requestedIsoDate || '';
       const targetTime = gift.requestedTime;
-      const isSlotTaken = (db.receptionBookings || []).some(b =>
-        (b.salonId || 'taj_al_aroos') === gift.salonId &&
-        b.status !== 'cancelled' && b.status !== 'rejected' &&
-        b.date === targetDate && b.time === targetTime && b.id !== gift.id
-      );
-      if (isSlotTaken) {
-        return sendJson(res, 409, { ok: false, error: 'الموعد المطلوب لم يعد متاحاً — يرجى اختيار موعد آخر' });
+      const gSalon = db.salons.find(s => s.id === gift.salonId);
+      if (gSalon) {
+        const avail = buildSalonAvailableSlots(gSalon, { serviceIds: gift.serviceIds || [], excludeBookingId: String(gift.id) });
+        const dayObj = avail.dates.find(d => (targetIso && d.isoDate === targetIso) || (!targetIso && d.label === targetDate));
+        const reqStart = Number.isFinite(Number(gift.requestedStartMinute)) ? Number(gift.requestedStartMinute) : parseTimeLabelToMinutes(targetTime);
+        const slotObj = dayObj && dayObj.slots.find(sl => sl.full === targetTime || sl.shortTime === targetTime || (reqStart !== null && sl.startMinute === reqStart));
+        if (!dayObj || dayObj.isClosedDay || !slotObj || !slotObj.available) {
+          return sendJson(res, 409, { ok: false, error: 'الموعد المطلوب لم يعد متاحاً — يرجى اختيار موعد آخر' });
+        }
       }
+      if (!Array.isArray(gift.rescheduleHistory)) gift.rescheduleHistory = [];
+      gift.rescheduleHistory.unshift({
+        previousDate: gift.date,
+        previousIsoDate: gift.isoDate || '',
+        previousTime: gift.time,
+        newDate: targetDate,
+        newIsoDate: targetIso,
+        newTime: targetTime,
+        approvedAt: new Date().toISOString()
+      });
       gift.date = targetDate;
+      if (targetIso) { gift.isoDate = targetIso; gift.appointmentIsoDate = targetIso; }
       gift.time = targetTime;
+      if (Number.isFinite(Number(gift.requestedStartMinute))) gift.startMinute = Number(gift.requestedStartMinute);
+      if (Number.isFinite(Number(gift.requestedEndMinute))) gift.endMinute = Number(gift.requestedEndMinute);
       gift.rescheduleStatus = 'approved';
       if (rec) {
         rec.date = targetDate;
+        if (targetIso) { rec.isoDate = targetIso; rec.appointmentIsoDate = targetIso; }
         rec.time = targetTime;
         rec.rescheduleStatus = 'approved';
       }
@@ -4715,7 +5056,7 @@ async function handleApi(req, res, pathname) {
       planLabel: pkg.label,
       duration: 'شهري',
       amount: pkg.price,
-      date: new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      date: new Date().toLocaleString('ar-SA', { timeZone: DEFAULT_TIMEZONE, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
       createdAt: nowIso,
       transferNote: (body.transferNote || 'طلب ترقية باقة مرفق بإيصال التحويل البنكي').trim(),
       receiptUrl,
@@ -4902,8 +5243,8 @@ async function handleApi(req, res, pathname) {
         createdAt: nowIso
       };
       db.offers.unshift(newOffer);
-      saveOffersToDisk();
       syncAllSalonsSubscriptions();
+      saveOffersToDisk();
       broadcastEvent('offer_updated', { salonId: salon.id, offer: newOffer, state: db });
       return sendJson(res, 201, { ok: true, offer: newOffer, offers: db.offers, state: db });
     });
@@ -4968,22 +5309,44 @@ async function handleApi(req, res, pathname) {
         offer.status = (stStart && stStart.getTime() > Date.now()) ? 'scheduled' : 'active';
       }
     }
-    if (Array.isArray(body.allowedDays)) offer.allowedDays = body.allowedDays.map(Number).filter(d => d >= 0 && d <= 6);
-    if (body.startHour !== undefined) offer.startHour = body.startHour || null;
-    if (body.endHour !== undefined) offer.endHour = body.endHour || null;
-    if (body.weeklyRecurring !== undefined) {
-      if (body.weeklyRecurring) {
-        const recGate = checkSalonFeature(offer.salonId, 'offer_weekly_recurring');
-        if (!recGate.allowed) return sendJson(res, recGate.status, { ok: false, ...recGate });
+    return withSalonLock(offer.salonId, async () => {
+      if (Array.isArray(body.allowedDays)) offer.allowedDays = body.allowedDays.map(Number).filter(d => d >= 0 && d <= 6);
+      if (body.startHour !== undefined) offer.startHour = body.startHour || null;
+      if (body.endHour !== undefined) offer.endHour = body.endHour || null;
+      if (body.weeklyRecurring !== undefined) {
+        if (body.weeklyRecurring) {
+          const recGate = checkSalonFeature(offer.salonId, 'offer_weekly_recurring');
+          if (!recGate.allowed) return sendJson(res, recGate.status, { ok: false, ...recGate });
+          const nextDays = Array.isArray(body.recurringDays)
+            ? body.recurringDays.map(Number).filter(d => d >= 0 && d <= 6)
+            : (Array.isArray(offer.recurringDays) ? offer.recurringDays : []);
+          if (nextDays.length === 0) {
+            return sendJson(res, 400, { ok: false, error: 'يرجى اختيار يوم واحد على الأقل للتكرار الأسبوعي' });
+          }
+          offer.weeklyRecurring = true;
+          offer.recurringDays = nextDays;
+        } else {
+          offer.weeklyRecurring = false;
+          offer.recurringDays = [];
+        }
+      } else if (Array.isArray(body.recurringDays)) {
+        offer.recurringDays = body.recurringDays.map(Number).filter(d => d >= 0 && d <= 6);
       }
-      offer.weeklyRecurring = !!body.weeklyRecurring;
-    }
-    if (Array.isArray(body.recurringDays)) offer.recurringDays = body.recurringDays.map(Number).filter(d => d >= 0 && d <= 6);
-    offer.updatedAt = new Date().toISOString();
-    saveOffersToDisk();
-    syncAllSalonsSubscriptions();
-    broadcastEvent('offer_updated', { salonId: offer.salonId, offer, state: db });
-    return sendJson(res, 200, { ok: true, offer, offers: db.offers, state: db });
+      if (body.isFeatured !== undefined) {
+        if (body.isFeatured) {
+          const featGate = checkSalonFeature(offer.salonId, 'offer_featured_single');
+          if (!featGate.allowed) return sendJson(res, featGate.status, { ok: false, ...featGate });
+          (db.offers || []).forEach(o => { if (o.salonId === offer.salonId) o.isFeatured = (o.id === offer.id); });
+        } else {
+          offer.isFeatured = false;
+        }
+      }
+      offer.updatedAt = new Date().toISOString();
+      syncAllSalonsSubscriptions();
+      saveOffersToDisk();
+      broadcastEvent('offer_updated', { salonId: offer.salonId, offer, state: db });
+      return sendJson(res, 200, { ok: true, offer, offers: db.offers, state: db });
+    });
   }
 
   // Offer lifecycle status transitions: pause | reactivate | cancel_permanently
@@ -5004,6 +5367,7 @@ async function handleApi(req, res, pathname) {
         const gate = checkSalonFeature(offer.salonId, 'offer_pause_reactivate');
         if (!gate.allowed) return sendJson(res, gate.status, { ok: false, ...gate });
         offer.status = 'paused';
+        offer.isFeatured = false;
         offer.active = false;
       } else if (action === 'reactivate') {
         const gate = checkSalonFeature(offer.salonId, 'offer_pause_reactivate');
@@ -5040,14 +5404,14 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 400, { ok: false, error: 'إجراء غير صالح (pause / reactivate / cancel_permanently)' });
       }
       offer.updatedAt = new Date().toISOString();
-      saveOffersToDisk();
       syncAllSalonsSubscriptions();
+      saveOffersToDisk();
       broadcastEvent('offer_updated', { salonId: offer.salonId, offer, state: db });
       return sendJson(res, 200, { ok: true, offer, offers: db.offers, state: db });
     });
   }
 
-  // PRO: Select single featured offer (automatically unfeatures previous featured offer for this salon)
+  // PRO: Select single featured offer (atomic per salon; supports unfeaturing too)
   if (method === 'POST' && pathname.match(/^\/api\/offers\/[^/]+\/feature$/)) {
     const id = decodeURIComponent(pathname.split('/')[3]);
     const body = await parseBody(req);
@@ -5059,16 +5423,27 @@ async function handleApi(req, res, pathname) {
     if (offer.status === 'cancelled_permanently' || offer.status === 'deleted') {
       return sendJson(res, 400, { ok: false, error: 'لا يمكن تمييز عرض ملغي نهائياً' });
     }
+    const wantUnfeature = body.unfeature === true || body.featured === false;
+    if (!wantUnfeature && (offer.status === 'paused' || getOfferStatus(offer) === 'expired')) {
+      return sendJson(res, 400, { ok: false, error: 'لا يمكن تمييز عرض موقوف أو منتهي الصلاحية' });
+    }
     const gate = checkSalonFeature(offer.salonId, 'offer_featured_single');
     if (!gate.allowed) return sendJson(res, gate.status, { ok: false, ...gate });
 
-    (db.offers || []).forEach(o => {
-      if (o.salonId === offer.salonId) o.isFeatured = (o.id === offer.id);
+    return withSalonLock(offer.salonId, async () => {
+      if (wantUnfeature) {
+        offer.isFeatured = false;
+      } else {
+        (db.offers || []).forEach(o => {
+          if (o.salonId === offer.salonId) o.isFeatured = (o.id === offer.id);
+        });
+      }
+      offer.updatedAt = new Date().toISOString();
+      syncAllSalonsSubscriptions();
+      saveOffersToDisk();
+      broadcastEvent('offer_updated', { salonId: offer.salonId, offer, state: db });
+      return sendJson(res, 200, { ok: true, offer, offers: db.offers, state: db });
     });
-    saveOffersToDisk();
-    syncAllSalonsSubscriptions();
-    broadcastEvent('offer_updated', { salonId: offer.salonId, offer, state: db });
-    return sendJson(res, 200, { ok: true, offer, offers: db.offers, state: db });
   }
 
   if (method === 'DELETE' && pathname.match(/^\/api\/offers\/[^/]+$/)) {
@@ -5081,8 +5456,8 @@ async function handleApi(req, res, pathname) {
     }
     const deletedOffer = db.offers[idx];
     db.offers.splice(idx, 1);
-    saveOffersToDisk();
     syncAllSalonsSubscriptions();
+    saveOffersToDisk();
     broadcastEvent('offer_updated', { salonId: deletedOffer.salonId, offerId: deletedOffer.id, deleted: true, state: db });
     return sendJson(res, 200, { ok: true, offers: db.offers, state: db });
   }
@@ -6023,7 +6398,7 @@ async function handleApi(req, res, pathname) {
       const allowedImageExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
       const allowedVideoExts = ['.mp4', '.webm', '.mov', '.ogg'];
 
-      if (purpose === 'service' || purpose === 'employee' || purpose === 'upgrade_receipt') {
+      if (purpose === 'service' || purpose === 'employee' || purpose === 'upgrade_receipt' || purpose === 'booking_receipt') {
         const validMime = !fileType || ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(fileType.toLowerCase());
         if (!allowedServiceExts.includes(ext) || !validMime) {
           return sendJson(res, 400, {
@@ -6034,7 +6409,7 @@ async function handleApi(req, res, pathname) {
       }
 
       const isImage = allowedImageExts.includes(ext) || (fileType && fileType.startsWith('image/'));
-      const isVideo = purpose !== 'service' && purpose !== 'employee' && purpose !== 'upgrade_receipt' && (allowedVideoExts.includes(ext) || (fileType && fileType.startsWith('video/')));
+      const isVideo = purpose !== 'service' && purpose !== 'employee' && purpose !== 'upgrade_receipt' && purpose !== 'booking_receipt' && (allowedVideoExts.includes(ext) || (fileType && fileType.startsWith('video/')));
 
       if (!isImage && !isVideo) {
         return sendJson(res, 400, {
@@ -6048,17 +6423,26 @@ async function handleApi(req, res, pathname) {
       const base64Data = matches ? matches[2] : fileData;
       const buffer = Buffer.from(base64Data, 'base64');
 
-      if (purpose === 'upgrade_receipt' && !validateImageMagicBytes(buffer, ext)) {
+      if ((purpose === 'upgrade_receipt' || purpose === 'booking_receipt') && !validateImageMagicBytes(buffer, ext)) {
         return sendJson(res, 400, {
           ok: false,
           error: 'ملف الإيصال غير صالح أو تالف — يرجى رفع صورة حقيقية بصيغة JPG أو PNG أو WEBP.'
         });
       }
 
-      // Max file size: 10MB for service/employee/upgrade_receipt images, 45MB for portfolio media
-      const maxBytes = (purpose === 'service' || purpose === 'employee' || purpose === 'upgrade_receipt') ? 10 * 1024 * 1024 : 45 * 1024 * 1024;
+      if (purpose === 'booking_receipt' && body.bookingId) {
+        const bk = (db.receptionBookings || []).find(r => !r.isGift && (String(r.id) === String(body.bookingId) || r.code === String(body.bookingId) || r.linkedBookingId === String(body.bookingId)));
+        if (!bk) return sendJson(res, 404, { ok: false, error: 'الحجز غير موجود' });
+        const reqPhone = String(body.customerPhone || '').trim();
+        if (reqPhone && bk.customerPhone && reqPhone !== String(bk.customerPhone).trim()) {
+          return sendJson(res, 403, { ok: false, code: 'forbidden_booking_owner', error: 'غير مصرح برفع إثبات دفع لحجز لا تملكه' });
+        }
+      }
+
+      // Max file size: 10MB for service/employee/receipt images, 45MB for portfolio media
+      const maxBytes = (purpose === 'service' || purpose === 'employee' || purpose === 'upgrade_receipt' || purpose === 'booking_receipt') ? 10 * 1024 * 1024 : 45 * 1024 * 1024;
       if (buffer.length > maxBytes) {
-        const maxLabel = (purpose === 'service' || purpose === 'employee' || purpose === 'upgrade_receipt') ? '10 ميجابايت' : '40 ميجابايت';
+        const maxLabel = (purpose === 'service' || purpose === 'employee' || purpose === 'upgrade_receipt' || purpose === 'booking_receipt') ? '10 ميجابايت' : '40 ميجابايت';
         return sendJson(res, 400, {
           ok: false,
           error: `حجم الصورة كبير جداً (${(buffer.length / (1024 * 1024)).toFixed(1)}MB). الحد الأقصى المسموح به هو ${maxLabel}.`
@@ -6067,14 +6451,16 @@ async function handleApi(req, res, pathname) {
 
       const isPortfolioImgUpload = isImage && (!purpose || purpose === 'portfolio');
       const writeAndRespond = () => {
-        const targetDir = purpose === 'upgrade_receipt' ? UPLOADS_UPGRADE_RECEIPTS_DIR : UPLOADS_PORTFOLIO_DIR;
+        const targetDir = purpose === 'upgrade_receipt'
+          ? UPLOADS_UPGRADE_RECEIPTS_DIR
+          : (purpose === 'booking_receipt' ? UPLOADS_BOOKING_RECEIPTS_DIR : UPLOADS_PORTFOLIO_DIR);
         if (!fs.existsSync(targetDir)) {
           fs.mkdirSync(targetDir, { recursive: true });
         }
 
         const safeSalon = (salonId || 'salon').replace(/[^a-zA-Z0-9_\-]/g, '_');
         const cleanBase = path.basename(fileName, ext).replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '_').slice(0, 30);
-        const prefix = purpose === 'upgrade_receipt' ? 'rcpt' : 'pf';
+        const prefix = purpose === 'upgrade_receipt' ? 'rcpt' : (purpose === 'booking_receipt' ? 'bkrcpt' : 'pf');
         const finalFileName = `${prefix}_${safeSalon}_${Date.now()}_${cleanBase || 'media'}${ext}`;
         const fullPath = path.join(targetDir, finalFileName);
 
@@ -6082,7 +6468,7 @@ async function handleApi(req, res, pathname) {
 
         const fileUrl = purpose === 'upgrade_receipt'
           ? `/api/upgrade-receipts/${finalFileName}`
-          : `/uploads/portfolio/${finalFileName}`;
+          : (purpose === 'booking_receipt' ? `/api/booking-receipts/${finalFileName}` : `/uploads/portfolio/${finalFileName}`);
         const sizeFormatted = buffer.length > 1024 * 1024
           ? `${(buffer.length / (1024 * 1024)).toFixed(2)} MB`
           : `${Math.round(buffer.length / 1024)} KB`;
@@ -6448,6 +6834,36 @@ async function handleApi(req, res, pathname) {
     return;
   }
 
+  // Protected Booking Deposit Proof Image Endpoint (Owning workshop, owning customer, or Admin only)
+  if (method === 'GET' && pathname.startsWith('/api/booking-receipts/')) {
+    const fileName = path.basename(decodeURIComponent(pathname.replace('/api/booking-receipts/', '')));
+    const qUrl = new URL(req.url, 'http://localhost');
+    const actorRole = String(req.headers['x-actor-role'] || qUrl.searchParams.get('role') || '').toLowerCase();
+    const actorSalonId = String(req.headers['x-salon-id'] || qUrl.searchParams.get('salonId') || '').trim();
+    const actorPhone = String(req.headers['x-customer-phone'] || qUrl.searchParams.get('phone') || '').trim();
+    const matchedBk = (db.receptionBookings || []).find(b => b.receiptFileName === fileName || (b.receiptUrl && b.receiptUrl.endsWith('/' + fileName)));
+    const isAdmin = actorRole === 'admin' || actorRole === 'owner';
+    const ownsAsOperator = actorRole === 'operator' && actorSalonId && (
+      (matchedBk && matchedBk.salonId === actorSalonId) ||
+      (!matchedBk && fileName.startsWith(`bkrcpt_${actorSalonId.replace(/[^a-zA-Z0-9_\-]/g, '_')}_`))
+    );
+    const ownsAsCustomer = actorRole === 'customer' && actorPhone && matchedBk && String(matchedBk.customerPhone || '').trim() === actorPhone;
+    if (!isAdmin && !ownsAsOperator && !ownsAsCustomer) {
+      return sendJson(res, 403, { ok: false, error: 'غير مصرح لك بعرض إثبات الدفع هذا 🔒' });
+    }
+    const fullPath = path.join(UPLOADS_BOOKING_RECEIPTS_DIR, fileName);
+    if (!fs.existsSync(fullPath)) {
+      return sendJson(res, 404, { ok: false, error: 'ملف إثبات الدفع غير موجود' });
+    }
+    const ext = path.extname(fullPath).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': mimeTypes[ext] || 'image/jpeg',
+      'Cache-Control': 'private, no-store'
+    });
+    fs.createReadStream(fullPath).pipe(res);
+    return;
+  }
+
   return sendJson(res, 404, { ok: false, error: 'Endpoint not found' });
 }
 
@@ -6463,9 +6879,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (reqUrl.startsWith('/uploads/upgrade_receipts')) {
+  if (reqUrl.startsWith('/uploads/upgrade_receipts') || reqUrl.startsWith('/uploads/booking_receipts')) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden: Protected upgrade receipts require authorized access.');
+    res.end('Forbidden: Protected receipts require authorized access.');
     return;
   }
 
