@@ -3,3 +3,5 @@ node_modules/
 Thumbs.db
 *.log
 .firebase/
+
+source/sayh_v164_project/web_runner/data/owner_auth.json

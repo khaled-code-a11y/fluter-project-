@@ -2288,21 +2288,30 @@ function renderAdminOverviewTab() {
     <div class="glow-card" style="margin: 0 0 14px 0; padding: 14px; border-radius: 16px;">
       <div style="font-size: 13.5px; font-weight: 900; color: #491023; margin-bottom: 10px;">⚡ إجراءات سريعة (Quick Actions)</div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px;">
+        ${hasOwnerPermission('salons.create') ? `
         <button type="button" class="btn-glow" style="padding: 9px 12px; font-size: 12px; border-radius: 12px;" onclick="openOperatorRegisterModal()">
           <i class="fa-solid fa-circle-plus"></i> تسجيل مشغل جديد
-        </button>
+        </button>` : ''}
+        ${hasOwnerPermission('subscriptions.manage') ? `
         <button type="button" class="btn-glow-outline" style="padding: 9px 12px; font-size: 12px; border-radius: 12px;" onclick="state.ownerTab='subscriptions'; renderOwnerDashboard();">
           <i class="fa-solid fa-layer-group"></i> مراجعة طلبات الترقية (${a.pendingSubsCount})
-        </button>
+        </button>` : ''}
+        ${hasOwnerPermission('portfolio.moderate') ? `
         <button type="button" class="btn-glow-outline" style="padding: 9px 12px; font-size: 12px; border-radius: 12px;" onclick="state.ownerTab='portfolio'; renderOwnerDashboard();">
           <i class="fa-solid fa-photo-film"></i> مراجعة المعرض (${a.pendingPortfolioCount})
-        </button>
+        </button>` : ''}
+        ${hasOwnerPermission('reports.view') ? `
         <button type="button" class="btn-glow-outline" style="padding: 9px 12px; font-size: 12px; border-radius: 12px;" onclick="state.ownerTab='reports'; renderOwnerDashboard();">
           <i class="fa-solid fa-file-invoice"></i> عرض التقارير التنفيذية
-        </button>
+        </button>` : ''}
+        ${hasOwnerPermission('settings.manage') ? `
         <button type="button" class="btn-glow-outline" style="padding: 9px 12px; font-size: 12px; border-radius: 12px;" onclick="state.ownerTab='settings'; renderOwnerDashboard();">
           <i class="fa-solid fa-gear"></i> إعدادات التطبيق
-        </button>
+        </button>` : ''}
+        ${hasOwnerPermission('salons.view') ? `
+        <button type="button" class="btn-glow-outline" style="padding: 9px 12px; font-size: 12px; border-radius: 12px;" onclick="state.ownerTab='salons'; renderOwnerDashboard();">
+          <i class="fa-solid fa-store"></i> المشاغل والمنشآت
+        </button>` : ''}
       </div>
     </div>
 
@@ -2623,9 +2632,389 @@ function renderAdminSettingsTab() {
 // =========================================================================
 // SCREEN 3: APPLICATION OWNER DASHBOARD (owner_dashboard.jpeg)
 // =========================================================================
+function renderOwnerAuthGateScreen() {
+  const auth = state.ownerAuth || {};
+  const isBoot = !!auth.needsBootstrap;
+  const isLoading = !!auth.loading && !auth.checked;
+  return `
+    <div style="min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at top right,#6D072B 0%,#440018 52%,#2A0010 100%);direction:rtl;">
+      <div style="width:100%;max-width:430px;background:#FFFBF9;border:2px solid #F4C6D7;border-radius:26px;padding:26px 24px;box-shadow:0 24px 60px rgba(0,0,0,0.4);">
+        <div style="text-align:center;margin-bottom:18px;">
+          <div style="display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:18px;background:linear-gradient(135deg,#640526,#FF5500);color:white;font-size:26px;margin-bottom:10px;box-shadow:0 8px 20px rgba(100,5,38,0.3);">👑</div>
+          <h2 style="margin:0;font-size:19px;font-weight:900;color:#491023;">${isBoot ? 'إعداد حساب مالك التطبيق الأول' : 'دخول لوحة إدارة سيح'}</h2>
+          <div style="font-size:12px;color:#8A526E;font-weight:700;margin-top:4px;">
+            ${isBoot ? 'أنشئ بيانات دخول المالك الأساسي (Super Owner) لحماية لوحة التحكم' : 'سجّل الدخول بحساب مالك التطبيق أو الأدمن المصرح له'}
+          </div>
+        </div>
+
+        ${isLoading ? `
+          <div style="text-align:center;padding:20px;font-size:13px;font-weight:800;color:#640526;">جاري التحقق من حالة الجلسة...</div>
+        ` : `
+          <div id="ownerAuthError" style="display:${auth.error ? 'block' : 'none'};background:#FEF2F2;border:1.5px solid #FECACA;color:#B91C1C;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:800;margin-bottom:12px;">${auth.error || ''}</div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div>
+              <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">اسم المستخدم (Username) *</label>
+              <input id="ownerAuthUsername" type="text" autocomplete="username" placeholder="مثال: owner_sayh" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #F6DDE4;font-family:inherit;font-size:13px;box-sizing:border-box;direction:ltr;text-align:right;">
+            </div>
+            ${isBoot ? `
+              <div>
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">الاسم الظاهر</label>
+                <input id="ownerAuthDisplayName" type="text" value="أستاذ عبدالله" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #F6DDE4;font-family:inherit;font-size:13px;box-sizing:border-box;">
+              </div>
+            ` : ''}
+            <div>
+              <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">كلمة المرور (Password) *</label>
+              <input id="ownerAuthPassword" type="password" autocomplete="${isBoot ? 'new-password' : 'current-password'}" placeholder="••••••••" onkeydown="if(event.key==='Enter')submitOwnerAuthGate(${isBoot})" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #F6DDE4;font-family:inherit;font-size:13px;box-sizing:border-box;direction:ltr;text-align:right;">
+            </div>
+            ${isBoot ? `
+              <div>
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">تأكيد كلمة المرور *</label>
+                <input id="ownerAuthPasswordConfirm" type="password" autocomplete="new-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')submitOwnerAuthGate(true)" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #F6DDE4;font-family:inherit;font-size:13px;box-sizing:border-box;direction:ltr;text-align:right;">
+              </div>
+            ` : ''}
+            <button id="ownerAuthSubmitBtn" type="button" class="btn-glow" onclick="submitOwnerAuthGate(${isBoot})" style="margin-top:6px;padding:11px 16px;border-radius:14px;font-size:13.5px;font-weight:900;cursor:pointer;">
+              ${isBoot ? 'إنشاء حساب المالك والدخول 👑' : 'تسجيل الدخول الآمن 🔐'}
+            </button>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+async function submitOwnerAuthGate(isBootstrap) {
+  const errEl = document.getElementById('ownerAuthError');
+  const btn = document.getElementById('ownerAuthSubmitBtn');
+  const showAuthErr = (msg) => {
+    state.ownerAuth.error = msg;
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    }
+  };
+  const username = (document.getElementById('ownerAuthUsername')?.value || '').trim();
+  const password = document.getElementById('ownerAuthPassword')?.value || '';
+  if (!username || !password) return showAuthErr('يرجى إدخال اسم المستخدم وكلمة المرور');
+  if (isBootstrap) {
+    const confirmPass = document.getElementById('ownerAuthPasswordConfirm')?.value || '';
+    if (password !== confirmPass) return showAuthErr('كلمتا المرور غير متطابقتين');
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'جاري التحقق...'; }
+  try {
+    const endpoint = isBootstrap ? '/api/owner/auth/bootstrap' : '/api/owner/auth/login';
+    const payload = isBootstrap
+      ? { username, displayName: (document.getElementById('ownerAuthDisplayName')?.value || '').trim(), password }
+      : { username, password };
+    const data = await apiRequest(endpoint, 'POST', payload);
+    state.ownerAuth.checked = true;
+    state.ownerAuth.needsBootstrap = false;
+    state.ownerAuth.user = data.user;
+    state.ownerAuth.permissionCatalog = data.permissionCatalog || state.ownerAuth.permissionCatalog;
+    state.ownerAuth.error = '';
+    state.ownerTab = 'overview';
+    showToast(`مرحباً بك ${data.user?.displayName || data.user?.username} ✨`, 'success');
+    renderOwnerDashboard();
+  } catch (err) {
+    showAuthErr(err.message || 'تعذر تسجيل الدخول');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = isBootstrap ? 'إنشاء حساب المالك والدخول 👑' : 'تسجيل الدخول الآمن 🔐';
+    }
+  }
+}
+
+function renderOwnerAccountTab() {
+  if (!hasOwnerPermission('super_owner_only')) {
+    return `<div style="padding:24px;text-align:center;color:#B91C1C;font-weight:800;">🔒 هذا القسم مخصص لمالك التطبيق فقط.</div>`;
+  }
+  const user = state.ownerAuth.user || {};
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;max-width:640px;">
+      <div style="background:white;border:1.5px solid #F4C6D7;border-radius:18px;padding:18px;box-shadow:0 4px 14px rgba(45,12,30,0.06);">
+        <h3 style="margin:0 0 4px;font-size:16px;font-weight:900;color:#491023;">👑 إعدادات حساب مالك التطبيق</h3>
+        <div style="font-size:11.5px;color:#8A526E;margin-bottom:14px;">يمكنك تعديل اسم المستخدم وكلمة المرور مع التحقق من كلمة المرور الحالية وإبطال جميع الجلسات الأخرى تلقائياً.</div>
+        <div id="ownerAccMsg" style="display:none;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:800;margin-bottom:12px;"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">اسم المستخدم الحالي / الجديد *</label>
+            <input id="ownerAccUsername" type="text" value="${user.username || ''}" class="form-control" style="border-radius:12px;font-size:12.5px;direction:ltr;text-align:right;">
+          </div>
+          <div>
+            <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">الاسم الظاهر</label>
+            <input id="ownerAccDisplayName" type="text" value="${user.displayName || ''}" class="form-control" style="border-radius:12px;font-size:12.5px;">
+          </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">كلمة المرور الحالية (مطلوبة لتأكيد أي تعديل) *</label>
+          <input id="ownerAccCurPass" type="password" placeholder="أدخل كلمة المرور الحالية" class="form-control" style="border-radius:12px;font-size:12.5px;direction:ltr;text-align:right;">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+          <div>
+            <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">كلمة المرور الجديدة (اختياري)</label>
+            <input id="ownerAccNewPass" type="password" placeholder="اتركه فارغاً للإبقاء على الحالية" class="form-control" style="border-radius:12px;font-size:12.5px;direction:ltr;text-align:right;">
+          </div>
+          <div>
+            <label style="display:block;font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:4px;">تأكيد كلمة المرور الجديدة</label>
+            <input id="ownerAccConfirmPass" type="password" placeholder="أعد كتابة كلمة المرور الجديدة" class="form-control" style="border-radius:12px;font-size:12.5px;direction:ltr;text-align:right;">
+          </div>
+        </div>
+        <button type="button" class="btn-glow" onclick="submitOwnerAccountUpdate()" style="padding:10px 18px;border-radius:14px;font-size:13px;font-weight:900;">حفظ تعديلات حساب المالك ✅</button>
+      </div>
+    </div>
+  `;
+}
+
+async function submitOwnerAccountUpdate() {
+  const msgEl = document.getElementById('ownerAccMsg');
+  const showMsg = (txt, ok) => {
+    if (!msgEl) return;
+    msgEl.textContent = txt;
+    msgEl.style.display = 'block';
+    msgEl.style.background = ok ? '#ECFDF5' : '#FEF2F2';
+    msgEl.style.border = ok ? '1.5px solid #A7F3D0' : '1.5px solid #FECACA';
+    msgEl.style.color = ok ? '#065F46' : '#B91C1C';
+  };
+  const username = (document.getElementById('ownerAccUsername')?.value || '').trim();
+  const displayName = (document.getElementById('ownerAccDisplayName')?.value || '').trim();
+  const currentPassword = document.getElementById('ownerAccCurPass')?.value || '';
+  const newPassword = document.getElementById('ownerAccNewPass')?.value || '';
+  const confirmPassword = document.getElementById('ownerAccConfirmPass')?.value || '';
+  if (!currentPassword) return showMsg('يرجى إدخال كلمة المرور الحالية لتأكيد التعديل', false);
+  if (newPassword && newPassword !== confirmPassword) return showMsg('تأكيد كلمة المرور الجديدة غير متطابق', false);
+  try {
+    const res = await apiRequest('/api/owner/account/update', 'POST', { username, displayName, currentPassword, newPassword, confirmPassword });
+    if (res.account) state.ownerAuth.user = res.account;
+    showMsg(res.passwordChanged ? 'تم تحديث بيانات الدخول وإبطال جميع الجلسات الأخرى بنجاح 🔒' : 'تم تحديث بيانات حساب المالك بنجاح ✅', true);
+    showToast('تم حفظ بيانات حساب المالك بنجاح ✅', 'success');
+    const curEl = document.getElementById('ownerAccCurPass'); if (curEl) curEl.value = '';
+    const newEl = document.getElementById('ownerAccNewPass'); if (newEl) newEl.value = '';
+    const confEl = document.getElementById('ownerAccConfirmPass'); if (confEl) confEl.value = '';
+  } catch (err) {
+    showMsg(err.message, false);
+  }
+}
+
+function renderOwnerAdminsTab() {
+  if (!hasOwnerPermission('super_owner_only')) {
+    return `<div style="padding:24px;text-align:center;color:#B91C1C;font-weight:800;">🔒 إدارة الأدمنز مخصصة لمالك التطبيق فقط.</div>`;
+  }
+  const admins = state.ownerAuth.admins || [];
+  const catalog = state.ownerAuth.permissionCatalog || [];
+  const logs = (state.ownerAuth.securityLogs || []).slice(0, 25);
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <!-- Create Admin Card -->
+      <div style="background:white;border:1.5px solid #F4C6D7;border-radius:18px;padding:16px;box-shadow:0 4px 14px rgba(45,12,30,0.06);">
+        <h3 style="margin:0 0 10px;font-size:15px;font-weight:900;color:#491023;">➕ إنشاء حساب أدمن جديد</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="display:block;font-size:11px;font-weight:800;color:#4B071D;margin-bottom:4px;">اسم المستخدم *</label>
+            <input id="newAdminUsername" type="text" placeholder="admin_sara" class="form-control" style="border-radius:10px;font-size:12px;direction:ltr;text-align:right;">
+          </div>
+          <div>
+            <label style="display:block;font-size:11px;font-weight:800;color:#4B071D;margin-bottom:4px;">الاسم الظاهر</label>
+            <input id="newAdminDisplayName" type="text" placeholder="سارة - إدارة المشاغل" class="form-control" style="border-radius:10px;font-size:12px;">
+          </div>
+          <div>
+            <label style="display:block;font-size:11px;font-weight:800;color:#4B071D;margin-bottom:4px;">كلمة المرور *</label>
+            <input id="newAdminPassword" type="password" placeholder="6 أحرف على الأقل" class="form-control" style="border-radius:10px;font-size:12px;direction:ltr;text-align:right;">
+          </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <div style="font-size:11.5px;font-weight:800;color:#4B071D;margin-bottom:6px;">صلاحيات الأدمن (تُطبق فعلياً في الخادم):</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px;background:#FFF9FB;padding:10px;border-radius:12px;border:1px solid #F6DDE4;">
+            ${catalog.map(p => `
+              <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#2D0C1E;cursor:pointer;">
+                <input type="checkbox" class="new-admin-perm-cb" value="${p.key}">
+                <span>${p.label}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+        <button type="button" class="btn-glow" onclick="submitCreateAdminAccount()" style="padding:9px 16px;border-radius:12px;font-size:12.5px;font-weight:900;">إنشاء حساب الأدمن ✨</button>
+      </div>
+
+      <!-- Existing Admins List -->
+      <div style="background:white;border:1.5px solid #F4C6D7;border-radius:18px;padding:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:15px;font-weight:900;color:#491023;">🛡️ حسابات الأدمنز (${admins.length})</h3>
+          <button type="button" class="btn-glow-outline" onclick="loadOwnerAdminsData()" style="padding:5px 10px;font-size:11px;border-radius:10px;">🔄 تحديث</button>
+        </div>
+        ${admins.length === 0 ? `<div style="font-size:12px;color:#8A526E;padding:10px 0;">لا يوجد حسابات أدمن حالياً.</div>` : `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${admins.map(a => {
+              const isAct = a.active !== false;
+              const permLabels = (a.permissions || []).map(k => (catalog.find(p => p.key === k) || {}).label || k);
+              return `
+                <div style="border:1.5px solid ${isAct ? '#F6DDE4' : '#FECACA'};background:${isAct ? '#FFFDFD' : '#FEF2F2'};border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                  <div style="flex:1;min-width:220px;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <strong style="font-size:13px;color:#2D0C1E;">${a.displayName || a.username}</strong>
+                      <code style="font-size:11px;background:#F3F4F6;padding:1px 6px;border-radius:6px;">@${a.username}</code>
+                      <span style="font-size:10px;padding:2px 7px;border-radius:8px;font-weight:800;background:${isAct ? '#DCFCE7' : '#FEE2E2'};color:${isAct ? '#15803D' : '#B91C1C'};">${isAct ? '✅ نشط' : '⏸️ معطل'}</span>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
+                      ${permLabels.length ? permLabels.map(lbl => `<span style="font-size:10px;background:#FFF0F5;border:1px solid #F4C6D7;color:#640526;padding:2px 7px;border-radius:8px;font-weight:700;">${lbl}</span>`).join('') : '<span style="font-size:10.5px;color:#8A526E;">بدون صلاحيات</span>'}
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <button type="button" class="btn-glow-outline" onclick="openEditAdminModal('${a.id}')" style="padding:5px 9px;font-size:11px;border-radius:10px;">✏️ تعديل / صلاحيات</button>
+                    <button type="button" class="btn-glow-outline" onclick="toggleAdminActiveStatus('${a.id}', ${!isAct})" style="padding:5px 9px;font-size:11px;border-radius:10px;border-color:${isAct ? '#F59E0B' : '#10B981'};color:${isAct ? '#B45309' : '#047857'};">${isAct ? '⏸️ تعطيل' : '▶️ تفعيل'}</button>
+                    <button type="button" class="btn-glow-outline" onclick="deleteAdminAccount('${a.id}')" style="padding:5px 9px;font-size:11px;border-radius:10px;border-color:#EF4444;color:#B91C1C;">🗑️ حذف</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+
+      <!-- Security Audit Log -->
+      <div style="background:white;border:1.5px solid #F4C6D7;border-radius:18px;padding:16px;">
+        <h3 style="margin:0 0 10px;font-size:15px;font-weight:900;color:#491023;">📜 سجل عمليات المالك والأمان (${logs.length})</h3>
+        <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
+          ${logs.length ? logs.map(l => `
+            <div style="font-size:11.5px;padding:7px 10px;background:#FFF9FB;border:1px solid #F6DDE4;border-radius:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong style="color:#640526;">${l.action}</strong> — ${l.details || ''}
+                ${l.actorUsername ? `<span style="color:#8A526E;">(بواسطة: ${l.actorUsername})</span>` : ''}
+              </div>
+              <span style="color:#8A526E;font-size:10.5px;">${l.createdAt ? new Date(l.createdAt).toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh' }) : ''}</span>
+            </div>
+          `).join('') : '<div style="font-size:12px;color:#8A526E;">لا توجد عمليات مسجلة بعد.</div>'}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function submitCreateAdminAccount() {
+  const username = (document.getElementById('newAdminUsername')?.value || '').trim();
+  const displayName = (document.getElementById('newAdminDisplayName')?.value || '').trim();
+  const password = document.getElementById('newAdminPassword')?.value || '';
+  const permissions = Array.from(document.querySelectorAll('.new-admin-perm-cb:checked')).map(el => el.value);
+  if (!username || !password) return showToast('يرجى إدخال اسم المستخدم وكلمة المرور', 'danger');
+  try {
+    await apiRequest('/api/owner/admins', 'POST', { username, displayName, password, permissions, active: true });
+    showToast(`تم إنشاء حساب الأدمن (${username}) بنجاح ✅`, 'success');
+    await loadOwnerAdminsData();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+}
+
+function openEditAdminModal(adminId) {
+  const admin = (state.ownerAuth.admins || []).find(a => a.id === adminId);
+  if (!admin) return;
+  const catalog = state.ownerAuth.permissionCatalog || [];
+  const curPerms = new Set(admin.permissions || []);
+  let existing = document.getElementById('modalEditAdmin');
+  if (existing) existing.remove();
+  const modal = document.createElement('div');
+  modal.id = 'modalEditAdmin';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(30,10,20,0.6);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;';
+  modal.innerHTML = `
+    <div style="background:#FFFBF9;border:2px solid #F4C6D7;border-radius:22px;max-width:500px;width:100%;max-height:90vh;overflow-y:auto;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <strong style="font-size:15px;color:#491023;">✏️ تعديل حساب الأدمن: @${admin.username}</strong>
+        <button type="button" onclick="document.getElementById('modalEditAdmin')?.remove()" style="border:none;background:#FFF0F4;width:28px;height:28px;border-radius:50%;cursor:pointer;">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        <label style="font-size:11px;font-weight:800;">اسم المستخدم:</label>
+        <input id="editAdminUsername" type="text" value="${admin.username}" class="form-control" style="border-radius:10px;font-size:12px;direction:ltr;text-align:right;">
+        <label style="font-size:11px;font-weight:800;">الاسم الظاهر:</label>
+        <input id="editAdminDisplayName" type="text" value="${admin.displayName || ''}" class="form-control" style="border-radius:10px;font-size:12px;">
+        <label style="font-size:11px;font-weight:800;">كلمة مرور جديدة (اتركه فارغاً للإبقاء على الحالية):</label>
+        <input id="editAdminPassword" type="password" placeholder="كلمة مرور جديدة اختيارية" class="form-control" style="border-radius:10px;font-size:12px;direction:ltr;text-align:right;">
+        <label style="font-size:11px;font-weight:800;margin-top:4px;">الصلاحيات:</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#FFF9FB;padding:10px;border-radius:12px;border:1px solid #F6DDE4;">
+          ${catalog.map(p => `
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;cursor:pointer;">
+              <input type="checkbox" class="edit-admin-perm-cb" value="${p.key}" ${curPerms.has(p.key) ? 'checked' : ''}>
+              <span>${p.label}</span>
+            </label>
+          `).join('')}
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+          <button type="button" class="btn-glow-outline" onclick="document.getElementById('modalEditAdmin')?.remove()" style="padding:7px 14px;font-size:12px;">إلغاء</button>
+          <button type="button" class="btn-glow" onclick="submitEditAdminAccount('${admin.id}')" style="padding:7px 16px;font-size:12px;">حفظ التعديلات ✅</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+async function submitEditAdminAccount(adminId) {
+  const username = (document.getElementById('editAdminUsername')?.value || '').trim();
+  const displayName = (document.getElementById('editAdminDisplayName')?.value || '').trim();
+  const password = document.getElementById('editAdminPassword')?.value || '';
+  const permissions = Array.from(document.querySelectorAll('.edit-admin-perm-cb:checked')).map(el => el.value);
+  try {
+    await apiRequest(`/api/owner/admins/${encodeURIComponent(adminId)}/update`, 'POST', { username, displayName, password, permissions });
+    document.getElementById('modalEditAdmin')?.remove();
+    showToast('تم تحديث بيانات وصلاحيات الأدمن ✅', 'success');
+    await loadOwnerAdminsData();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+}
+
+async function toggleAdminActiveStatus(adminId, nextActive) {
+  try {
+    await apiRequest(`/api/owner/admins/${encodeURIComponent(adminId)}/update`, 'POST', { active: nextActive });
+    showToast(nextActive ? 'تم تفعيل حساب الأدمن ✅' : 'تم تعطيل حساب الأدمن وإبطال جلساته 🔒', 'info');
+    await loadOwnerAdminsData();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+}
+
+async function deleteAdminAccount(adminId) {
+  try {
+    await apiRequest(`/api/owner/admins/${encodeURIComponent(adminId)}`, 'DELETE');
+    showToast('تم حذف حساب الأدمن وإبطال جلساته 🗑️', 'info');
+    await loadOwnerAdminsData();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+}
+
 function renderOwnerDashboard() {
   const o = document.getElementById('ownerScreen');
   if (!o) return;
+
+  if (!state.ownerAuth.checked && !state.ownerAuth.loading) {
+    syncOwnerAuthStatus();
+  }
+  if (!state.ownerAuth || !state.ownerAuth.user) {
+    o.innerHTML = renderOwnerAuthGateScreen();
+    return;
+  }
+
+  const currentAdmin = state.ownerAuth.user;
+  const isSuperOwner = currentAdmin.role === 'super_owner';
+  const menuItems = [
+    { id: 'overview', icon: 'fa-solid fa-house', label: 'الرئيسية', perm: null },
+    { id: 'subscriptions', icon: 'fa-solid fa-layer-group', label: 'طلبات الاشتراك والتحويلات', perm: 'subscriptions.manage' },
+    { id: 'salons', icon: 'fa-solid fa-store', label: 'المشاغل والمنشآت', perm: 'salons.view' },
+    { id: 'cities', icon: 'fa-solid fa-city', label: 'إدارة المدن والمناطق', perm: 'cities.manage' },
+    { id: 'portfolio', icon: 'fa-solid fa-photo-film', label: 'إدارة معرض الأعمال', perm: 'portfolio.moderate' },
+    { id: 'offers', icon: 'fa-solid fa-tags', label: 'العروض والجدولة', perm: 'offers.manage' },
+    { id: 'packages', icon: 'fa-solid fa-gem', label: 'إدارة الباقات', perm: 'packages.manage' },
+    { id: 'reports', icon: 'fa-solid fa-file-invoice', label: 'التقارير', perm: 'reports.view' },
+    { id: 'statistics', icon: 'fa-solid fa-chart-pie', label: 'الإحصائيات', perm: 'reports.view' },
+    { id: 'settings', icon: 'fa-solid fa-gear', label: 'إعدادات التطبيق', perm: 'settings.manage' },
+    { id: 'admins', icon: 'fa-solid fa-user-shield', label: 'إدارة الأدمنز والصلاحيات', perm: 'super_owner_only' },
+    { id: 'owner_account', icon: 'fa-solid fa-crown', label: 'إعدادات حساب المالك', perm: 'super_owner_only' }
+  ].filter(item => !item.perm || hasOwnerPermission(item.perm));
+
+  const effectiveTabId = (state.ownerTab === 'portfolio_moderation') ? 'portfolio'
+    : (state.ownerTab === 'expansion') ? 'cities'
+    : state.ownerTab;
+  if (!menuItems.some(m => m.id === effectiveTabId)) {
+    state.ownerTab = 'overview';
+  }
 
   const q = (state.ownerSearch || '').trim();
   const filteredSubs = (state.ownerSubscriptions || []).filter(sub => {
@@ -2650,29 +3039,23 @@ function renderOwnerDashboard() {
           <!-- Title & Role (Image 4) -->
           <div style="text-align: right; margin-bottom: 16px; padding: 2px 4px 14px 4px; border-bottom: 1px solid rgba(255,255,255,0.12);">
             <div style="font-size: 16.5px; font-weight: 900; color: #FFFFFF; margin-bottom: 3px;">لوحة إدارة سيح</div>
-            <div style="font-size: 11.5px; font-weight: 800; color: rgba(255,235,240,0.85);">مالك التطبيق</div>
+            <div style="font-size: 11.5px; font-weight: 800; color: rgba(255,235,240,0.85);">${isSuperOwner ? 'مالك التطبيق 👑' : 'أدمن الصلاحيات 🛡️'}</div>
           </div>
 
           <!-- Menu Items as Real Buttons (Image 4) -->
           <div style="display: flex; flex-direction: column; gap: 4px;">
-            ${[
-              { id: 'overview', icon: 'fa-solid fa-house', label: 'الرئيسية' },
-              { id: 'subscriptions', icon: 'fa-solid fa-layer-group', label: 'طلبات الاشتراك والتحويلات' },
-              { id: 'salons', icon: 'fa-solid fa-store', label: 'المشاغل والمنشآت' },
-              { id: 'cities', icon: 'fa-solid fa-city', label: 'إدارة المدن والمناطق' },
-              { id: 'portfolio', icon: 'fa-solid fa-photo-film', label: 'إدارة معرض الأعمال' },
-              { id: 'offers', icon: 'fa-solid fa-tags', label: 'العروض والجدولة' },
-              { id: 'packages', icon: 'fa-solid fa-gem', label: 'إدارة الباقات' },
-              { id: 'reports', icon: 'fa-solid fa-file-invoice', label: 'التقارير' },
-              { id: 'statistics', icon: 'fa-solid fa-chart-pie', label: 'الإحصائيات' },
-              { id: 'settings', icon: 'fa-solid fa-gear', label: 'إعدادات التطبيق' }
-            ].map(item => {
+            ${menuItems.map(item => {
               const pendingModCount = (state.portfolio || []).filter(i => i.status === 'pending').length;
               const pendingSubCount = (state.ownerSubscriptions || []).filter(s => ['pending', 'pending_review'].includes(s.status || 'pending')).length;
               const isActive = state.ownerTab === item.id || (item.id === 'portfolio' && state.ownerTab === 'portfolio_moderation') || (item.id === 'cities' && state.ownerTab === 'expansion');
+              const onTabClick = item.id === 'admins'
+                ? "state.ownerTab='admins'; loadOwnerAdminsData(); renderOwnerDashboard();"
+                : item.id === 'owner_account'
+                ? "state.ownerTab='owner_account'; loadOwnerAccountData(); renderOwnerDashboard();"
+                : `state.ownerTab='${item.id}'; renderOwnerDashboard();`;
               return `
               <button type="button" class="owner-nav-btn ${isActive ? 'active' : ''}"
-                onclick="state.ownerTab='${item.id}'; renderOwnerDashboard();"
+                onclick="${onTabClick}"
                 style="width: 100%; border: none; outline: none; background: ${isActive ? 'linear-gradient(135deg, #FFE8F0 0%, #FFDCE8 100%)' : 'transparent'}; color: ${isActive ? '#640526' : '#FFFFFF'}; border-radius: 14px; padding: 10px 13px; display: flex; align-items: center; justify-content: space-between; direction: rtl; cursor: pointer; transition: all 0.2s ease; margin-bottom: 3px; box-shadow: ${isActive ? '0 4px 14px rgba(0, 0, 0, 0.18)' : 'none'};"
                 onmouseenter="if(!this.classList.contains('active')) this.style.backgroundColor='rgba(255,255,255,0.12)'"
                 onmouseleave="if(!this.classList.contains('active')) this.style.backgroundColor='transparent'">
@@ -2692,7 +3075,7 @@ function renderOwnerDashboard() {
 
         <!-- Bottom Logout Pill Button (Image 4) -->
         <div style="padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14);">
-          <button type="button" class="owner-logout-btn" onclick="showToast('تم تسجيل الخروج بأمان 🔒', 'info')"
+          <button type="button" class="owner-logout-btn" onclick="logoutOwnerAuth()"
             style="width: 100%; border: 1.5px solid rgba(255, 255, 255, 0.65); border-radius: 22px; padding: 8px 14px; background: rgba(0,0,0,0.12); color: white; display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: all 0.2s ease; outline: none; direction: rtl;"
             onmouseenter="this.style.backgroundColor='rgba(255,255,255,0.18)'; this.style.boxShadow='0 0 10px rgba(255,255,255,0.3)'"
             onmouseleave="this.style.backgroundColor='rgba(0,0,0,0.12)'; this.style.boxShadow='none'">
@@ -2709,7 +3092,8 @@ function renderOwnerDashboard() {
           <!-- Pristine Sunset Skyline Banner with Single Central Sayh Logo -->
           <img src="assets/extracted/owner_header_sunset_skyline.jpg" alt="لوحة مالك التطبيق — سيح" style="width: 100%; height: 100%; object-fit: cover; display: block;">
 
-          <!-- 1. Left: 'تسجيل مشغل جديد' Button (Moved to the LEFT as requested) -->
+          <!-- 1. Left: 'تسجيل مشغل جديد' Button -->
+          ${hasOwnerPermission('salons.create') ? `
           <div style="position: absolute; left: 20px; top: 50%; transform: translateY(-50%); z-index: 10;">
             <button type="button" class="btn-owner-add-operator" onclick="openOperatorRegisterModal()"
               style="background: linear-gradient(135deg, #FF6F00 0%, #FF4500 100%); color: white; border: 1.5px solid rgba(255, 240, 220, 0.95); border-radius: 22px; padding: 9px 18px; font-size: 13.5px; font-weight: 900; cursor: pointer; display: flex; align-items: center; gap: 7px; box-shadow: 0 4px 14px rgba(255, 69, 0, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.85); transition: all 0.2s ease; outline: none; direction: rtl;"
@@ -2719,20 +3103,20 @@ function renderOwnerDashboard() {
               <i class="fa-solid fa-circle-plus" style="font-size: 14px;"></i>
               <span>تسجيل مشغل جديد</span>
             </button>
-          </div>
+          </div>` : ''}
 
-          <!-- 2. Right: Profile Pill & Notification Bell (Moved to the RIGHT as requested) -->
+          <!-- 2. Right: Profile Pill & Notification Bell -->
           <div style="position: absolute; right: 20px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex; align-items: center; gap: 10px; direction: rtl;">
-            <!-- Profile Pill Button (أستاذ عبدالله) -->
-            <button type="button" class="btn-owner-header-profile" onclick="showToast('حساب المالك: أ. عبدالله 👑', 'info')" aria-label="الملف الشخصي: أستاذ عبدالله" title="حساب المالك: أستاذ عبدالله"
+            <!-- Profile Pill Button -->
+            <button type="button" class="btn-owner-header-profile" onclick="${isSuperOwner ? "state.ownerTab='owner_account'; loadOwnerAccountData(); renderOwnerDashboard();" : "showToast('حساب الأدمن: " + (currentAdmin.displayName || currentAdmin.username) + " 🛡️', 'info')"}" aria-label="الملف الشخصي" title="${currentAdmin.displayName || currentAdmin.username}"
               style="background: rgba(255, 235, 242, 0.94); border: 1.2px solid rgba(255, 200, 220, 0.95); border-radius: 22px; padding: 6px 14px 6px 14px; display: flex; align-items: center; gap: 8px; cursor: pointer; color: #5B132C; transition: all 0.2s ease; outline: none; box-shadow: 0 2px 8px rgba(0,0,0,0.1); direction: rtl;"
               onmouseenter="this.style.transform='scale(1.03)'; this.style.boxShadow='0 0 12px rgba(255, 120, 160, 0.5)'"
               onmouseleave="this.style.transform='scale(1)'; this.style.boxShadow='0 2px 8px rgba(0,0,0,0.1)'"
               onmousedown="this.style.transform='scale(0.96)'" onmouseup="this.style.transform='scale(1)'">
               <i class="fa-regular fa-user" style="font-size: 15px; color: #5B132C;"></i>
               <div style="text-align: right; line-height: 1.2;">
-                <span style="font-size: 9.5px; color: #8A3855; font-weight: 700; display: block;">مرحبًا بك</span>
-                <strong style="font-size: 12.5px; color: #491023; font-weight: 900;">أستاذ عبدالله</strong>
+                <span style="font-size: 9.5px; color: #8A3855; font-weight: 700; display: block;">${isSuperOwner ? 'مالك التطبيق 👑' : 'أدمن 🛡️'}</span>
+                <strong style="font-size: 12.5px; color: #491023; font-weight: 900;">${currentAdmin.displayName || currentAdmin.username}</strong>
               </div>
               <i class="fa-solid fa-chevron-down" style="font-size: 10px; color: #8A3855; margin-right: 2px;"></i>
             </button>
@@ -2754,6 +3138,8 @@ function renderOwnerDashboard() {
         </div>
 
         ${state.ownerTab === 'overview' ? renderAdminOverviewTab()
+          : state.ownerTab === 'admins' ? renderOwnerAdminsTab()
+          : state.ownerTab === 'owner_account' ? renderOwnerAccountTab()
           : state.ownerTab === 'reports' ? renderAdminReportsTab()
           : state.ownerTab === 'statistics' ? renderAdminStatisticsTab()
           : state.ownerTab === 'settings' ? renderAdminSettingsTab()

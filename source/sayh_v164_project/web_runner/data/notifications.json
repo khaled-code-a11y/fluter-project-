@@ -1,5 +1,20 @@
 [
   {
+    "id": "n_1797289034083_785",
+    "time": "الآن",
+    "timestamp": 1797289034083,
+    "createdAt": "2026-12-14T22:57:14.083Z",
+    "read": false,
+    "deliveryStatus": "sent",
+    "type": "subscription_update",
+    "recipientRole": "operator",
+    "recipientId": "taj_al_aroos",
+    "recipientSalonId": "taj_al_aroos",
+    "title": "تحديث باقة الاشتراك إلى PRO 👑 💎",
+    "text": "قامت الإدارة بتحديث باقة \"تاج العروس\" إلى PRO 👑 بنجاح.",
+    "targetTab": "settings"
+  },
+  {
     "id": "n_1797287977903_648",
     "time": "الآن",
     "timestamp": 1797287977903,

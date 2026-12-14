@@ -1507,12 +1507,280 @@ function sortSalonsByPlan(salons) {
   return salons.sort((a, b) => (rank[(a.plan || 'free').toLowerCase()] || 99) - (rank[(b.plan || 'free').toLowerCase()] || 99));
 }
 
-function sendJson(res, status, data) {
+function sendJson(res, status, data, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-cache, no-store, must-revalidate'
+    'Cache-Control': 'no-cache, no-store, must-revalidate',
+    ...extraHeaders
   });
   res.end(JSON.stringify(data));
+}
+
+// =========================================================================
+// Owner & Admin Authentication, RBAC & Security Audit Subsystem
+// =========================================================================
+const OWNER_AUTH_FILE = path.join(__dirname, 'data', 'owner_auth.json');
+const OWNER_SESSION_COOKIE = 'sayh_admin_session';
+const OWNER_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const LOGIN_RATE_LIMIT_MAX = 5;
+const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const loginAttemptsByKey = new Map();
+
+const OWNER_PERMISSION_CATALOG = [
+  { key: 'salons.view', label: 'مشاهدة المشاغل والمنشآت', group: 'المشاغل' },
+  { key: 'salons.create', label: 'تسجيل مشغل جديد', group: 'المشاغل' },
+  { key: 'salons.edit', label: 'تعديل المشاغل وباقاتها', group: 'المشاغل' },
+  { key: 'subscriptions.manage', label: 'إدارة واعتماد طلبات الاشتراك', group: 'الاشتراكات' },
+  { key: 'bookings.view', label: 'مشاهدة الحجوزات', group: 'الحجوزات' },
+  { key: 'bookings.cancel', label: 'إلغاء الحجوزات', group: 'الحجوزات' },
+  { key: 'offers.manage', label: 'إدارة ومراجعة العروض', group: 'العروض' },
+  { key: 'portfolio.moderate', label: 'مراجعة واعتماد معرض الأعمال', group: 'المعرض' },
+  { key: 'cities.manage', label: 'إدارة المدن والمناطق', group: 'المدن' },
+  { key: 'packages.manage', label: 'إدارة وتعديل الباقات', group: 'الباقات' },
+  { key: 'reports.view', label: 'مشاهدة التقارير والإحصائيات وسجل التدقيق', group: 'التقارير' },
+  { key: 'settings.manage', label: 'تعديل إعدادات التطبيق والتحويل البنكي', group: 'الإعدادات' }
+];
+const VALID_PERMISSION_KEYS = new Set(OWNER_PERMISSION_CATALOG.map(p => p.key));
+
+function hashOwnerPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyOwnerPassword(password, storedHash) {
+  if (!storedHash || typeof storedHash !== 'string') return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hexHash] = parts;
+  try {
+    const expected = Buffer.from(hexHash, 'hex');
+    const actual = crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 });
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  } catch (_) {
+    return false;
+  }
+}
+
+function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+function parseCookies(req) {
+  const raw = req.headers.cookie || '';
+  const out = {};
+  raw.split(';').forEach(pair => {
+    const idx = pair.indexOf('=');
+    if (idx > 0) {
+      const k = pair.slice(0, idx).trim();
+      const v = pair.slice(idx + 1).trim();
+      if (k) out[k] = decodeURIComponent(v);
+    }
+  });
+  return out;
+}
+
+function extractAdminToken(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.toLowerCase().startsWith('bearer ')) {
+    const t = auth.slice(7).trim();
+    if (t) return t;
+  }
+  const cookies = parseCookies(req);
+  return cookies[OWNER_SESSION_COOKIE] || '';
+}
+
+function buildSessionCookieHeader(token, maxAgeSec = Math.floor(OWNER_SESSION_TTL_MS / 1000)) {
+  if (!token) {
+    return `${OWNER_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  }
+  return `${OWNER_SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`;
+}
+
+function loadOwnerAuthDb() {
+  try {
+    if (fs.existsSync(OWNER_AUTH_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(OWNER_AUTH_FILE, 'utf-8'));
+      return {
+        accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+        securityLogs: Array.isArray(parsed.securityLogs) ? parsed.securityLogs : []
+      };
+    }
+  } catch (err) {
+    console.warn('Could not load owner_auth.json:', err.message);
+  }
+  return { accounts: [], sessions: [], securityLogs: [] };
+}
+
+let ownerAuthDb = loadOwnerAuthDb();
+
+function saveOwnerAuthDb() {
+  try {
+    const dir = path.dirname(OWNER_AUTH_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(OWNER_AUTH_FILE, JSON.stringify(ownerAuthDb, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Could not save owner_auth.json:', err.message);
+  }
+}
+
+function sanitizeAccountForClient(acc) {
+  if (!acc) return null;
+  return {
+    id: acc.id,
+    username: acc.username,
+    displayName: acc.displayName || acc.username,
+    role: acc.role,
+    permissions: acc.role === 'super_owner' ? ['*'] : (Array.isArray(acc.permissions) ? acc.permissions : []),
+    active: acc.active !== false,
+    createdAt: acc.createdAt,
+    updatedAt: acc.updatedAt,
+    lastLoginAt: acc.lastLoginAt || null
+  };
+}
+
+function recordOwnerSecurityLog(actor, action, target = null, details = '') {
+  if (!Array.isArray(ownerAuthDb.securityLogs)) ownerAuthDb.securityLogs = [];
+  ownerAuthDb.securityLogs.unshift({
+    id: `sec_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    actorId: actor ? actor.id : null,
+    actorUsername: actor ? actor.username : 'system',
+    actorRole: actor ? actor.role : 'system',
+    action,
+    targetId: target ? target.id : null,
+    targetUsername: target ? target.username : null,
+    details: String(details || ''),
+    createdAt: new Date().toISOString()
+  });
+  if (ownerAuthDb.securityLogs.length > 500) {
+    ownerAuthDb.securityLogs = ownerAuthDb.securityLogs.slice(0, 500);
+  }
+  saveOwnerAuthDb();
+}
+
+// Optional env-based initial super_owner bootstrap (no hardcoded credentials in code)
+(function bootstrapOwnerFromEnvIfNeeded() {
+  const hasOwner = ownerAuthDb.accounts.some(a => a.role === 'super_owner' && a.status !== 'deleted');
+  if (hasOwner) return;
+  const envUser = (process.env.SAYH_OWNER_USERNAME || '').trim();
+  const envPass = process.env.SAYH_OWNER_PASSWORD || '';
+  if (envUser.length >= 3 && envPass.length >= 6) {
+    const nowIso = new Date().toISOString();
+    const ownerAcc = {
+      id: `usr_owner_${Date.now()}`,
+      username: envUser,
+      displayName: (process.env.SAYH_OWNER_DISPLAY_NAME || 'أستاذ عبدالله').trim(),
+      role: 'super_owner',
+      passwordHash: hashOwnerPassword(envPass),
+      permissions: ['*'],
+      active: true,
+      tokenVersion: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    ownerAuthDb.accounts.push(ownerAcc);
+    recordOwnerSecurityLog(null, 'owner_bootstrapped', ownerAcc, 'إنشاء حساب المالك الأول من متغيرات البيئة');
+  }
+})();
+
+function createAdminSession(account) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(token);
+  const now = Date.now();
+  ownerAuthDb.sessions = (ownerAuthDb.sessions || []).filter(s => new Date(s.expiresAt).getTime() > now);
+  ownerAuthDb.sessions.push({
+    tokenHash,
+    userId: account.id,
+    role: account.role,
+    tokenVersion: Number(account.tokenVersion || 1),
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + OWNER_SESSION_TTL_MS).toISOString()
+  });
+  saveOwnerAuthDb();
+  return { token, tokenHash };
+}
+
+function revokeUserSessions(userId, exceptTokenHash = null) {
+  ownerAuthDb.sessions = (ownerAuthDb.sessions || []).filter(s => {
+    if (s.userId !== userId) return true;
+    if (exceptTokenHash && s.tokenHash === exceptTokenHash) return true;
+    return false;
+  });
+  saveOwnerAuthDb();
+}
+
+function authenticateAdminRequest(req) {
+  const token = extractAdminToken(req);
+  if (!token) return null;
+  const tokenHash = hashSessionToken(token);
+  const now = Date.now();
+  const session = (ownerAuthDb.sessions || []).find(s => s.tokenHash === tokenHash);
+  if (!session) return null;
+  if (new Date(session.expiresAt).getTime() <= now) {
+    ownerAuthDb.sessions = ownerAuthDb.sessions.filter(s => s.tokenHash !== tokenHash);
+    saveOwnerAuthDb();
+    return null;
+  }
+  const account = (ownerAuthDb.accounts || []).find(a => a.id === session.userId && a.status !== 'deleted');
+  if (!account || account.active === false || Number(account.tokenVersion || 1) !== Number(session.tokenVersion || 1)) {
+    ownerAuthDb.sessions = ownerAuthDb.sessions.filter(s => s.tokenHash !== tokenHash);
+    saveOwnerAuthDb();
+    return null;
+  }
+  return { account, tokenHash, session };
+}
+
+function requireAdminPermission(req, res, permKey) {
+  const auth = authenticateAdminRequest(req);
+  if (!auth) {
+    sendJson(res, 401, { ok: false, code: 'auth_required', error: 'يرجى تسجيل الدخول للوصول إلى لوحة الإدارة ومالك التطبيق' });
+    return null;
+  }
+  const { account } = auth;
+  if (account.role === 'super_owner') return auth;
+  if (permKey === 'super_owner_only' || permKey === '*') {
+    sendJson(res, 403, { ok: false, code: 'super_owner_only', error: 'هذه العملية مخصصة لمالك التطبيق فقط' });
+    return null;
+  }
+  if (permKey) {
+    const perms = Array.isArray(account.permissions) ? account.permissions : [];
+    if (!perms.includes(permKey)) {
+      sendJson(res, 403, { ok: false, code: 'permission_denied', requiredPermission: permKey, error: 'ليس لديك صلاحية لتنفيذ هذه العملية' });
+      return null;
+    }
+  }
+  return auth;
+}
+
+function getClientLoginRateKey(req, username) {
+  const ip = req.socket?.remoteAddress || 'unknown';
+  return `${ip}::${String(username || '').toLowerCase()}`;
+}
+
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const entry = loginAttemptsByKey.get(key);
+  if (!entry) return { allowed: true };
+  if (now - entry.windowStart > LOGIN_RATE_LIMIT_WINDOW_MS) {
+    loginAttemptsByKey.delete(key);
+    return { allowed: true };
+  }
+  if (entry.count >= LOGIN_RATE_LIMIT_MAX) {
+    const mins = Math.max(1, Math.ceil((entry.windowStart + LOGIN_RATE_LIMIT_WINDOW_MS - now) / 60000));
+    return { allowed: false, minutesLeft: mins };
+  }
+  return { allowed: true };
+}
+
+function recordFailedLoginAttempt(key) {
+  const now = Date.now();
+  const entry = loginAttemptsByKey.get(key);
+  if (!entry || now - entry.windowStart > LOGIN_RATE_LIMIT_WINDOW_MS) {
+    loginAttemptsByKey.set(key, { count: 1, windowStart: now });
+  } else {
+    entry.count += 1;
+  }
 }
 
 function parseBody(req) {
@@ -1538,6 +1806,326 @@ function parseBody(req) {
 
 async function handleApi(req, res, pathname) {
   const method = req.method.toUpperCase();
+
+  // --- Owner & Admin Auth & Management APIs ---
+  if (method === 'GET' && pathname === '/api/owner/auth/status') {
+    const hasOwner = (ownerAuthDb.accounts || []).some(a => a.role === 'super_owner' && a.status !== 'deleted');
+    const auth = authenticateAdminRequest(req);
+    return sendJson(res, 200, {
+      ok: true,
+      needsBootstrap: !hasOwner,
+      authenticated: !!auth,
+      user: auth ? sanitizeAccountForClient(auth.account) : null,
+      permissionCatalog: OWNER_PERMISSION_CATALOG
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/owner/auth/bootstrap') {
+    const hasOwner = (ownerAuthDb.accounts || []).some(a => a.role === 'super_owner' && a.status !== 'deleted');
+    if (hasOwner) {
+      return sendJson(res, 403, { ok: false, code: 'owner_already_exists', error: 'حساب مالك التطبيق موجود بالفعل — لا يمكن إنشاء حساب مالك جديد عبر الإعداد الأولي' });
+    }
+    const body = await parseBody(req);
+    const username = String(body.username || '').trim();
+    const displayName = String(body.displayName || 'أستاذ عبدالله').trim();
+    const password = String(body.password || '');
+    if (username.length < 3 || /\s/.test(username)) {
+      return sendJson(res, 400, { ok: false, error: 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل وبدون مسافات' });
+    }
+    if (password.length < 6) {
+      return sendJson(res, 400, { ok: false, error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' });
+    }
+    const nowIso = new Date().toISOString();
+    const ownerAcc = {
+      id: `usr_owner_${Date.now()}`,
+      username,
+      displayName: displayName || username,
+      role: 'super_owner',
+      passwordHash: hashOwnerPassword(password),
+      permissions: ['*'],
+      active: true,
+      tokenVersion: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      lastLoginAt: nowIso
+    };
+    ownerAuthDb.accounts.push(ownerAcc);
+    recordOwnerSecurityLog(ownerAcc, 'owner_bootstrapped', ownerAcc, 'إعداد حساب مالك التطبيق الأول');
+    const { token } = createAdminSession(ownerAcc);
+    return sendJson(res, 201, {
+      ok: true,
+      token,
+      user: sanitizeAccountForClient(ownerAcc),
+      permissionCatalog: OWNER_PERMISSION_CATALOG
+    }, { 'Set-Cookie': buildSessionCookieHeader(token) });
+  }
+
+  if (method === 'POST' && pathname === '/api/owner/auth/login') {
+    const hasOwner = (ownerAuthDb.accounts || []).some(a => a.role === 'super_owner' && a.status !== 'deleted');
+    if (!hasOwner) {
+      return sendJson(res, 400, { ok: false, code: 'needs_bootstrap', error: 'يرجى إتمام إعداد حساب مالك التطبيق الأول أولاً' });
+    }
+    const body = await parseBody(req);
+    const username = String(body.username || '').trim();
+    const password = String(body.password || '');
+    const rateKey = getClientLoginRateKey(req, username);
+    const rateCheck = checkLoginRateLimit(rateKey);
+    if (!rateCheck.allowed) {
+      return sendJson(res, 429, { ok: false, code: 'rate_limited', error: `تم تجاوز عدد المحاولات المسموح به — يرجى الانتظار ${rateCheck.minutesLeft} دقيقة` });
+    }
+    if (!username || !password) {
+      return sendJson(res, 400, { ok: false, error: 'يرجى إدخال اسم المستخدم وكلمة المرور' });
+    }
+    const account = (ownerAuthDb.accounts || []).find(a => a.username.toLowerCase() === username.toLowerCase() && a.status !== 'deleted');
+    if (!account || !verifyOwnerPassword(password, account.passwordHash)) {
+      recordFailedLoginAttempt(rateKey);
+      recordOwnerSecurityLog(null, 'login_failed', account || { id: null, username }, 'محاولة دخول ببيانات غير صحيحة');
+      return sendJson(res, 401, { ok: false, code: 'invalid_credentials', error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
+    }
+    if (account.active === false) {
+      recordOwnerSecurityLog(null, 'login_blocked_inactive', account, 'محاولة دخول لحساب معطل');
+      return sendJson(res, 403, { ok: false, code: 'account_disabled', error: 'تم تعطيل هذا الحساب من قبل مالك التطبيق' });
+    }
+    loginAttemptsByKey.delete(rateKey);
+    account.lastLoginAt = new Date().toISOString();
+    saveOwnerAuthDb();
+    recordOwnerSecurityLog(account, 'login_success', account, 'تسجيل دخول ناجح');
+    const { token } = createAdminSession(account);
+    return sendJson(res, 200, {
+      ok: true,
+      token,
+      user: sanitizeAccountForClient(account),
+      permissionCatalog: OWNER_PERMISSION_CATALOG
+    }, { 'Set-Cookie': buildSessionCookieHeader(token) });
+  }
+
+  if (method === 'POST' && pathname === '/api/owner/auth/logout') {
+    const auth = authenticateAdminRequest(req);
+    if (auth) {
+      ownerAuthDb.sessions = (ownerAuthDb.sessions || []).filter(s => s.tokenHash !== auth.tokenHash);
+      recordOwnerSecurityLog(auth.account, 'logout', auth.account, 'تسجيل خروج');
+    }
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildSessionCookieHeader('') });
+  }
+
+  if (method === 'GET' && pathname === '/api/owner/account') {
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    return sendJson(res, 200, {
+      ok: true,
+      account: sanitizeAccountForClient(auth.account),
+      securityLogs: ownerAuthDb.securityLogs || []
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/owner/account/update') {
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    const owner = auth.account;
+    const body = await parseBody(req);
+    const currentPassword = String(body.currentPassword || '');
+    const newUsername = body.username !== undefined ? String(body.username).trim() : owner.username;
+    const newDisplayName = body.displayName !== undefined ? String(body.displayName).trim() : owner.displayName;
+    const newPassword = body.newPassword !== undefined ? String(body.newPassword) : '';
+    const confirmPassword = body.confirmPassword !== undefined ? String(body.confirmPassword) : '';
+
+    if (!currentPassword || !verifyOwnerPassword(currentPassword, owner.passwordHash)) {
+      return sendJson(res, 403, { ok: false, code: 'invalid_current_password', error: 'كلمة المرور الحالية غير صحيحة' });
+    }
+    if (!newUsername || newUsername.length < 3 || /\s/.test(newUsername)) {
+      return sendJson(res, 400, { ok: false, error: 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل وبدون مسافات' });
+    }
+    const dupUser = (ownerAuthDb.accounts || []).find(a => a.id !== owner.id && a.status !== 'deleted' && a.username.toLowerCase() === newUsername.toLowerCase());
+    if (dupUser) {
+      return sendJson(res, 409, { ok: false, error: 'اسم المستخدم مستخدم بالفعل' });
+    }
+    const changes = [];
+    if (newUsername !== owner.username) {
+      owner.username = newUsername;
+      changes.push('تغيير اسم المستخدم');
+    }
+    if (newDisplayName && newDisplayName !== owner.displayName) {
+      owner.displayName = newDisplayName;
+      changes.push('تحديث الاسم الظاهر');
+    }
+    let passwordChanged = false;
+    if (newPassword) {
+      if (newPassword.length < 6) {
+        return sendJson(res, 400, { ok: false, error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل' });
+      }
+      if (confirmPassword !== newPassword) {
+        return sendJson(res, 400, { ok: false, error: 'تأكيد كلمة المرور الجديدة غير متطابق' });
+      }
+      owner.passwordHash = hashOwnerPassword(newPassword);
+      owner.tokenVersion = Number(owner.tokenVersion || 1) + 1;
+      passwordChanged = true;
+      changes.push('تغيير كلمة المرور');
+    }
+    owner.updatedAt = new Date().toISOString();
+    if (passwordChanged) {
+      // Invalidate all other sessions, keep current session valid
+      const curSess = (ownerAuthDb.sessions || []).find(s => s.tokenHash === auth.tokenHash);
+      if (curSess) curSess.tokenVersion = owner.tokenVersion;
+      revokeUserSessions(owner.id, auth.tokenHash);
+    }
+    saveOwnerAuthDb();
+    recordOwnerSecurityLog(owner, passwordChanged ? 'owner_password_changed' : 'owner_account_updated', owner, changes.join(' و ') || 'تحديث بيانات المالك');
+    return sendJson(res, 200, { ok: true, account: sanitizeAccountForClient(owner), passwordChanged });
+  }
+
+  if (method === 'GET' && pathname === '/api/owner/admins') {
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    const admins = (ownerAuthDb.accounts || [])
+      .filter(a => a.role === 'admin' && a.status !== 'deleted')
+      .map(sanitizeAccountForClient);
+    return sendJson(res, 200, {
+      ok: true,
+      admins,
+      permissionCatalog: OWNER_PERMISSION_CATALOG,
+      securityLogs: ownerAuthDb.securityLogs || []
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/owner/admins') {
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    const body = await parseBody(req);
+    if (body.role && body.role !== 'admin') {
+      return sendJson(res, 403, { ok: false, code: 'cannot_create_owner', error: 'لا يُسمح بإنشاء حساب برتبة مالك التطبيق — الرتبة المتاحة هي admin فقط' });
+    }
+    const username = String(body.username || '').trim();
+    const displayName = String(body.displayName || username).trim();
+    const password = String(body.password || '');
+    const rawPerms = Array.isArray(body.permissions) ? body.permissions : [];
+    const permissions = Array.from(new Set(rawPerms.filter(p => VALID_PERMISSION_KEYS.has(p))));
+    const active = body.active !== false;
+
+    if (username.length < 3 || /\s/.test(username)) {
+      return sendJson(res, 400, { ok: false, error: 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل وبدون مسافات' });
+    }
+    if (password.length < 6) {
+      return sendJson(res, 400, { ok: false, error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' });
+    }
+    const dup = (ownerAuthDb.accounts || []).find(a => a.status !== 'deleted' && a.username.toLowerCase() === username.toLowerCase());
+    if (dup) {
+      return sendJson(res, 409, { ok: false, error: 'اسم المستخدم مستخدم بالفعل' });
+    }
+    const nowIso = new Date().toISOString();
+    const newAdmin = {
+      id: `usr_admin_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      username,
+      displayName: displayName || username,
+      role: 'admin',
+      passwordHash: hashOwnerPassword(password),
+      permissions,
+      active,
+      tokenVersion: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    ownerAuthDb.accounts.push(newAdmin);
+    recordOwnerSecurityLog(auth.account, 'admin_created', newAdmin, `إنشاء أدمن (${username}) بصلاحيات: ${permissions.join(', ') || 'بدون'}`);
+    return sendJson(res, 201, { ok: true, admin: sanitizeAccountForClient(newAdmin) });
+  }
+
+  if (method === 'POST' && pathname.match(/^\/api\/owner\/admins\/[^/]+\/update$/)) {
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    const adminId = decodeURIComponent(pathname.split('/')[4]);
+    const target = (ownerAuthDb.accounts || []).find(a => a.id === adminId && a.role === 'admin' && a.status !== 'deleted');
+    if (!target) {
+      return sendJson(res, 404, { ok: false, error: 'حساب الأدمن غير موجود' });
+    }
+    const body = await parseBody(req);
+    if (body.role && body.role !== 'admin') {
+      return sendJson(res, 403, { ok: false, code: 'cannot_promote_owner', error: 'لا يُسمح بترقية أي أدمن إلى رتبة super_owner' });
+    }
+
+    let invalidateSessions = false;
+    if (body.username !== undefined) {
+      const nextU = String(body.username).trim();
+      if (nextU.length < 3 || /\s/.test(nextU)) {
+        return sendJson(res, 400, { ok: false, error: 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل وبدون مسافات' });
+      }
+      const dup = (ownerAuthDb.accounts || []).find(a => a.id !== target.id && a.status !== 'deleted' && a.username.toLowerCase() === nextU.toLowerCase());
+      if (dup) return sendJson(res, 409, { ok: false, error: 'اسم المستخدم مستخدم بالفعل' });
+      if (nextU !== target.username) {
+        const oldU = target.username;
+        target.username = nextU;
+        recordOwnerSecurityLog(auth.account, 'admin_username_updated', target, `تغيير اسم المستخدم من ${oldU} إلى ${nextU}`);
+      }
+    }
+    if (body.displayName !== undefined && String(body.displayName).trim()) {
+      target.displayName = String(body.displayName).trim();
+    }
+    if (body.password !== undefined && String(body.password) !== '') {
+      const nextP = String(body.password);
+      if (nextP.length < 6) {
+        return sendJson(res, 400, { ok: false, error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' });
+      }
+      target.passwordHash = hashOwnerPassword(nextP);
+      invalidateSessions = true;
+      recordOwnerSecurityLog(auth.account, 'admin_password_changed', target, `تغيير كلمة مرور الأدمن (${target.username})`);
+    }
+    if (Array.isArray(body.permissions)) {
+      const nextPerms = Array.from(new Set(body.permissions.filter(p => VALID_PERMISSION_KEYS.has(p))));
+      const prevPerms = Array.isArray(target.permissions) ? target.permissions : [];
+      if (JSON.stringify([...prevPerms].sort()) !== JSON.stringify([...nextPerms].sort())) {
+        target.permissions = nextPerms;
+        invalidateSessions = true;
+        recordOwnerSecurityLog(auth.account, 'admin_permissions_updated', target, `تحديث صلاحيات (${target.username}): ${nextPerms.join(', ') || 'بدون'}`);
+      }
+    }
+    if (typeof body.active === 'boolean' && body.active !== (target.active !== false)) {
+      target.active = body.active;
+      if (!body.active) invalidateSessions = true;
+      recordOwnerSecurityLog(auth.account, body.active ? 'admin_activated' : 'admin_deactivated', target, `${body.active ? 'تفعيل' : 'تعطيل'} حساب الأدمن (${target.username})`);
+    }
+    target.updatedAt = new Date().toISOString();
+    if (invalidateSessions) {
+      target.tokenVersion = Number(target.tokenVersion || 1) + 1;
+      revokeUserSessions(target.id);
+    }
+    saveOwnerAuthDb();
+    return sendJson(res, 200, { ok: true, admin: sanitizeAccountForClient(target) });
+  }
+
+  if (method === 'DELETE' && pathname.match(/^\/api\/owner\/admins\/[^/]+$/)) {
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    const adminId = decodeURIComponent(pathname.split('/')[4]);
+    const target = (ownerAuthDb.accounts || []).find(a => a.id === adminId && a.role === 'admin' && a.status !== 'deleted');
+    if (!target) {
+      return sendJson(res, 404, { ok: false, error: 'حساب الأدمن غير موجود' });
+    }
+    target.status = 'deleted';
+    target.active = false;
+    target.tokenVersion = Number(target.tokenVersion || 1) + 1;
+    target.updatedAt = new Date().toISOString();
+    revokeUserSessions(target.id);
+    recordOwnerSecurityLog(auth.account, 'admin_deleted', target, `حذف حساب الأدمن (${target.username})`);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Protected Owner Read Endpoints for RBAC verification
+  if (method === 'GET' && pathname === '/api/owner/salons') {
+    const auth = requireAdminPermission(req, res, 'salons.view');
+    if (!auth) return;
+    return sendJson(res, 200, { ok: true, salons: db.salons || [], ownerSubscriptions: db.ownerSubscriptions || [] });
+  }
+
+  if (method === 'GET' && pathname === '/api/owner/bookings') {
+    const auth = requireAdminPermission(req, res, 'bookings.view');
+    if (!auth) return;
+    return sendJson(res, 200, { ok: true, bookings: db.receptionBookings || [] });
+  }
+
+  if (method === 'GET' && pathname === '/api/owner/reports') {
+    const auth = requireAdminPermission(req, res, 'reports.view');
+    if (!auth) return;
+    return sendJson(res, 200, { ok: true, kpis: db.ownerKpis || {}, auditLog: db.adminAuditLog || [] });
+  }
 
   if (method === 'GET' && pathname === '/api/state') {
     (db.salons || []).forEach(s => syncSalonQueueState(s.id, { notify: false }));
@@ -2031,6 +2619,11 @@ async function handleApi(req, res, pathname) {
   }
 
   if (method === 'POST' && pathname.match(/^\/api\/bookings\/[^/]+\/cancel$/)) {
+    const actorCtx = (req.headers['x-actor-context'] || '').toLowerCase();
+    const adminAuth = authenticateAdminRequest(req);
+    if (actorCtx === 'owner_dashboard' || (adminAuth && adminAuth.account.role === 'admin')) {
+      if (!requireAdminPermission(req, res, 'bookings.cancel')) return;
+    }
     const id = decodeURIComponent(pathname.split('/')[3]);
     const booking = (db.myBookingsList || []).find(b => b.id === id || b.code === id);
     if (!booking) return sendJson(res, 404, { ok: false, error: 'الحجز غير موجود' });
@@ -4649,7 +5242,7 @@ async function handleApi(req, res, pathname) {
   // Admin: Platform Bank Transfer Settings
   if (method === 'POST' && pathname === '/api/owner/bank-settings') {
     const body = await parseBody(req);
-    if (!requireAdminActor(req, res, body)) return;
+    if (!requireAdminPermission(req, res, 'settings.manage')) return;
     const bankName = (body.bankName || '').trim();
     const accountHolder = (body.accountHolder || '').trim();
     const iban = (body.iban || '').trim().toUpperCase();
@@ -4669,7 +5262,7 @@ async function handleApi(req, res, pathname) {
   // Admin: Approve / Activate or Reject a subscription / upgrade request (Atomic Transaction)
   if (method === 'POST' && pathname.match(/^\/api\/owner\/subscriptions\/\d+\/(activate|approve)$/)) {
     const body = await parseBody(req).catch(() => ({}));
-    if (!requireAdminActor(req, res, body)) return;
+    if (!requireAdminPermission(req, res, 'subscriptions.manage')) return;
     const id = Number(pathname.split('/')[4]);
     const sub = db.ownerSubscriptions.find(x => x.id === id);
     if (!sub) return sendJson(res, 404, { ok: false, error: 'طلب الاشتراك غير موجود' });
@@ -4780,7 +5373,7 @@ async function handleApi(req, res, pathname) {
 
   if (method === 'POST' && pathname.match(/^\/api\/owner\/subscriptions\/\d+\/reject$/)) {
     const body = await parseBody(req).catch(() => ({}));
-    if (!requireAdminActor(req, res, body)) return;
+    if (!requireAdminPermission(req, res, 'subscriptions.manage')) return;
     const id = Number(pathname.split('/')[4]);
     const sub = db.ownerSubscriptions.find(x => x.id === id);
     if (!sub) return sendJson(res, 404, { ok: false, error: 'طلب الاشتراك غير موجود' });
@@ -4827,6 +5420,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (method === 'POST' && pathname === '/api/owner/salons') {
+    if (!requireAdminPermission(req, res, 'salons.create')) return;
     const body = await parseBody(req);
     const activeCity = db.cities.find(c => c.name === body.city && c.status === 'active');
     if (!body.name || body.name.trim().length < 3 || !activeCity || !body.district || body.district.trim().length < 2 || !/^05\d{8}$/.test(body.phone || '')) {
@@ -4927,6 +5521,7 @@ async function handleApi(req, res, pathname) {
 
   // Admin: Change / Upgrade / Downgrade / Renew / Expire a workshop subscription
   if (method === 'POST' && pathname.match(/^\/api\/owner\/salons\/[^/]+\/subscription$/)) {
+    if (!requireAdminPermission(req, res, 'salons.edit')) return;
     const salonId = decodeURIComponent(pathname.split('/')[4]);
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
@@ -5463,15 +6058,8 @@ async function handleApi(req, res, pathname) {
   }
 
   // Admin: Helper & Endpoints for Full Dynamic Package Management + Batch Comparison Editor
-  function requireAdminActor(req, res, body) {
-    const hdrRole = (req.headers['x-actor-role'] || '').toLowerCase();
-    const bodyRole = (body && body.actorRole ? String(body.actorRole) : '').toLowerCase();
-    const role = hdrRole || bodyRole;
-    if (role && role !== 'admin' && role !== 'owner') {
-      sendJson(res, 403, { ok: false, code: 'admin_only', error: 'هذه العملية مخصصة لمالك التطبيق (Admin) فقط' });
-      return false;
-    }
-    return true;
+  function requireAdminActor(req, res, body, permKey = '') {
+    return !!requireAdminPermission(req, res, permKey || 'settings.manage');
   }
 
   function applyPackagePatch(key, changes, applyScope = 'immediate', actorName = 'أستاذ عبدالله (مالك التطبيق)') {
@@ -5659,7 +6247,7 @@ async function handleApi(req, res, pathname) {
 
   if (method === 'POST' && pathname === '/api/owner/packages/batch-update') {
     const body = await parseBody(req);
-    if (!requireAdminActor(req, res, body)) return;
+    if (!requireAdminPermission(req, res, 'packages.manage')) return;
     const updates = Array.isArray(body.updates) ? body.updates : [];
     if (updates.length === 0) return sendJson(res, 400, { ok: false, error: 'لا توجد تعديلات لاعتمادها' });
     const applyScope = body.applyScope === 'on_renewal' ? 'on_renewal' : 'immediate';
@@ -5682,7 +6270,7 @@ async function handleApi(req, res, pathname) {
   // Admin: Single package full configuration control + Audit Log
   if (method === 'POST' && pathname.match(/^\/api\/owner\/packages\/[^/]+$/)) {
     const body = await parseBody(req);
-    if (!requireAdminActor(req, res, body)) return;
+    if (!requireAdminPermission(req, res, 'packages.manage')) return;
     const key = normalizePlanKey(decodeURIComponent(pathname.split('/')[4]));
     const applyScope = body.applyScope === 'on_renewal' ? 'on_renewal' : 'immediate';
     const actorName = (body.actorName || 'أستاذ عبدالله (مالك التطبيق)').trim();
@@ -5697,6 +6285,7 @@ async function handleApi(req, res, pathname) {
 
   // Admin: Audit log endpoint
   if (method === 'GET' && pathname === '/api/owner/audit-log') {
+    if (!requireAdminPermission(req, res, 'reports.view')) return;
     return sendJson(res, 200, { ok: true, auditLog: db.adminAuditLog || [] });
   }
 
@@ -6214,6 +6803,7 @@ async function handleApi(req, res, pathname) {
 
   // --- Admin City Management Endpoints ---
   if (method === 'POST' && pathname === '/api/owner/cities') {
+    if (!requireAdminPermission(req, res, 'cities.manage')) return;
     const body = await parseBody(req);
     const name = (body.name || '').trim();
     if (!name || name.length < 2) {
@@ -6279,6 +6869,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (method === 'POST' && pathname.match(/^\/api\/owner\/cities\/[^/]+\/toggle$/)) {
+    if (!requireAdminPermission(req, res, 'cities.manage')) return;
     const cityName = decodeURIComponent(pathname.split('/')[4]);
     const body = await parseBody(req);
     const city = db.cities.find(c => c.name === cityName);
@@ -6335,6 +6926,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (method === 'DELETE' && pathname.match(/^\/api\/owner\/cities\/[^/]+$/)) {
+    if (!requireAdminPermission(req, res, 'cities.manage')) return;
     const cityName = decodeURIComponent(pathname.split('/')[4]);
     const idx = db.cities.findIndex(c => c.name === cityName);
     if (idx === -1) return sendJson(res, 404, { ok: false, error: 'المدينة غير موجودة' });
@@ -6347,6 +6939,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (method === 'POST' && pathname.match(/^\/api\/owner\/cities\/[^/]+\/activate$/)) {
+    if (!requireAdminPermission(req, res, 'cities.manage')) return;
     const cityName = decodeURIComponent(pathname.split('/')[4]);
     const city = db.cities.find(c => c.name === cityName);
     if (!city) return sendJson(res, 404, { ok: false, error: 'المدينة غير موجودة' });
@@ -6673,6 +7266,7 @@ async function handleApi(req, res, pathname) {
 
   // Moderate portfolio item (Approve / Reject by Admin)
   if (method === 'POST' && pathname.match(/^\/api\/portfolio\/[^/]+\/moderate$/)) {
+    if (!requireAdminPermission(req, res, 'portfolio.moderate')) return;
     const id = decodeURIComponent(pathname.split('/')[3]);
     const body = await parseBody(req);
     const { action, rejectionReason } = body;
@@ -6734,6 +7328,7 @@ async function handleApi(req, res, pathname) {
 
   // 2. Toggle Testing Mode (Admin control)
   if (method === 'POST' && pathname === '/api/admin/toggle-testing-mode') {
+    if (!requireAdminPermission(req, res, 'settings.manage')) return;
     const body = await parseBody(req);
     if (typeof body.isTestingMode === 'boolean') {
       db.isTestingMode = body.isTestingMode;

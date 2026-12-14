@@ -86,7 +86,17 @@ window.state = {
   selectedPortfolioLightboxItem: null,
 
   isLoading: false,
-  lastToastMsg: ''
+  lastToastMsg: '',
+  ownerAuth: {
+    loading: false,
+    checked: false,
+    needsBootstrap: false,
+    user: null,
+    permissionCatalog: [],
+    admins: [],
+    securityLogs: [],
+    error: ''
+  }
 };
 
 // Audio Chime Player (Plays notification sound ONLY when a genuine new notification arrives or previewed)
@@ -331,6 +341,9 @@ function applyServerState(srv) {
   if (typeof window.refreshManualBookingModalIfOpen === 'function') {
     window.refreshManualBookingModalIfOpen();
   }
+  if (typeof window.refreshManualBookingModalIfOpen === 'function') {
+    window.refreshManualBookingModalIfOpen();
+  }
   state.activeOperatorSalonId = srv.activeOperatorSalonId || state.activeOperatorSalonId || 'taj_al_aroos';
 
   const cityEl = document.getElementById('currentCityLabel');
@@ -350,6 +363,7 @@ async function apiRequest(url, method = 'GET', body = null) {
   try {
     const opts = {
       method,
+      credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }
     };
@@ -357,6 +371,13 @@ async function apiRequest(url, method = 'GET', body = null) {
     const resp = await fetch(url, opts);
     const data = await resp.json();
     if (!resp.ok || data.ok === false) {
+      if (resp.status === 401 && url.startsWith('/api/owner/') && !url.includes('/api/owner/auth/')) {
+        if (state.ownerAuth) {
+          state.ownerAuth.user = null;
+          state.ownerAuth.error = data.error || 'انتهت الجلسة — يرجى تسجيل الدخول مجدداً';
+        }
+        if (typeof renderOwnerDashboard === 'function') renderOwnerDashboard();
+      }
       if (url.includes('/api/state')) state._syncError = true;
       const err = new Error(data.error || `HTTP ${resp.status}`);
       err.status = resp.status;
@@ -370,8 +391,75 @@ async function apiRequest(url, method = 'GET', body = null) {
   }
 }
 
+async function syncOwnerAuthStatus() {
+  try {
+    state.ownerAuth.loading = true;
+    const resp = await fetch('/api/owner/auth/status', { credentials: 'same-origin', cache: 'no-store' });
+    const data = await resp.json();
+    if (resp.ok && data.ok) {
+      state.ownerAuth.checked = true;
+      state.ownerAuth.needsBootstrap = !!data.needsBootstrap;
+      state.ownerAuth.user = data.user || null;
+      state.ownerAuth.permissionCatalog = data.permissionCatalog || [];
+      state.ownerAuth.error = '';
+    }
+  } catch (e) {
+    console.warn('syncOwnerAuthStatus error:', e.message);
+  } finally {
+    state.ownerAuth.loading = false;
+    if (typeof renderOwnerDashboard === 'function') renderOwnerDashboard();
+  }
+}
+
+function hasOwnerPermission(permKey) {
+  const user = state.ownerAuth && state.ownerAuth.user;
+  if (!user) return false;
+  if (user.role === 'super_owner') return true;
+  if (permKey === 'super_owner_only' || permKey === '*') return false;
+  return Array.isArray(user.permissions) && user.permissions.includes(permKey);
+}
+
+async function logoutOwnerAuth() {
+  try {
+    await fetch('/api/owner/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } catch (_) {}
+  state.ownerAuth.user = null;
+  state.ownerAuth.admins = [];
+  state.ownerAuth.securityLogs = [];
+  state.ownerAuth.error = '';
+  state.ownerTab = 'overview';
+  if (typeof showToast === 'function') showToast('تم تسجيل الخروج بأمان 🔒', 'info');
+  if (typeof renderOwnerDashboard === 'function') renderOwnerDashboard();
+}
+
+async function loadOwnerAdminsData() {
+  if (!hasOwnerPermission('super_owner_only')) return;
+  try {
+    const data = await apiRequest('/api/owner/admins', 'GET');
+    state.ownerAuth.admins = data.admins || [];
+    state.ownerAuth.permissionCatalog = data.permissionCatalog || state.ownerAuth.permissionCatalog;
+    state.ownerAuth.securityLogs = data.securityLogs || [];
+    if (typeof renderOwnerDashboard === 'function') renderOwnerDashboard();
+  } catch (err) {
+    if (typeof showToast === 'function') showToast(err.message, 'danger');
+  }
+}
+
+async function loadOwnerAccountData() {
+  if (!hasOwnerPermission('super_owner_only')) return;
+  try {
+    const data = await apiRequest('/api/owner/account', 'GET');
+    if (data.account) state.ownerAuth.user = data.account;
+    state.ownerAuth.securityLogs = data.securityLogs || [];
+    if (typeof renderOwnerDashboard === 'function') renderOwnerDashboard();
+  } catch (err) {
+    if (typeof showToast === 'function') showToast(err.message, 'danger');
+  }
+}
+
 async function syncInitialState() {
   try {
+    syncOwnerAuthStatus();
     const data = await apiRequest('/api/state', 'GET');
     if (data.state) {
       applyServerState(data.state);

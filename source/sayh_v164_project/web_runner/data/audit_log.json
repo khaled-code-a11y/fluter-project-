@@ -1,5 +1,30 @@
 [
   {
+    "id": "audit_1797289034082_754",
+    "timestamp": "2026-12-14T22:57:14.082Z",
+    "actor": "app_owner",
+    "action": "change_subscription",
+    "targetType": "salon",
+    "targetId": "taj_al_aroos",
+    "before": {
+      "accountType": "workshop",
+      "plan": "pro",
+      "status": "active",
+      "startDate": "2026-12-03T20:44:56.130Z",
+      "endDate": "2027-01-02T20:44:56.130Z",
+      "updatedAt": "2026-12-03T20:44:56.130Z"
+    },
+    "after": {
+      "accountType": "workshop",
+      "plan": "pro",
+      "status": "active",
+      "startDate": "2026-12-14T22:57:14.079Z",
+      "endDate": "2027-01-13T22:57:14.079Z",
+      "updatedAt": "2026-12-14T22:57:14.079Z"
+    },
+    "note": "تحديث اشتراك مشغل تاج العروس إلى PRO 👑 (active)"
+  },
+  {
     "id": "audit_1797287823758_520",
     "timestamp": "2026-12-14T22:37:03.758Z",
     "actor": "app_owner",
