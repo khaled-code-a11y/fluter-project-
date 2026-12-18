@@ -3,6 +3,25 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const TRUST_PROXY = process.env.SAYH_TRUST_PROXY === '1';
+const COOKIE_SECURE = IS_PRODUCTION || process.env.SAYH_COOKIE_SECURE === '1';
+const CSRF_COOKIE_NAME = 'sayh_csrf_token';
+const ALLOWED_ORIGINS = new Set(
+  (process.env.SAYH_ALLOWED_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+);
+
+function atomicWriteJsonSync(filePath, data) {
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  fs.renameSync(tmpPath, filePath);
+}
+
 const SALONS_FILE = path.join(__dirname, 'data', 'salons.json');
 
 function loadSalonsFromDisk() {
@@ -23,7 +42,7 @@ function saveSalonsToDisk() {
     if (!db || !db.salons) return;
     const dir = path.dirname(SALONS_FILE);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(SALONS_FILE, JSON.stringify(db.salons, null, 2), 'utf-8');
+    atomicWriteJsonSync(SALONS_FILE, db.salons);
   } catch (err) {
     console.error('Could not save salons to disk:', err.message);
   }
@@ -267,7 +286,7 @@ function saveBookingsToDisk() {
       queueResetLogs: db.queueResetLogs || [],
       nextBookingCodeNumber: db.nextBookingCodeNumber || 4587
     };
-    fs.writeFileSync(BOOKINGS_FILE, JSON.stringify(payload, null, 2), 'utf-8');
+    atomicWriteJsonSync(BOOKINGS_FILE, payload);
   } catch (err) {
     console.error('Could not save bookings to disk:', err.message);
   }
@@ -343,9 +362,41 @@ function pushNotification(notif) {
 const sseClients = new Set();
 
 function broadcastEvent(eventType, payload) {
-  const data = JSON.stringify({ type: eventType, payload, timestamp: Date.now() });
+  const ts = Date.now();
+  const safePayload = payload || {};
+  const eventSalonId = safePayload.salonId || safePayload.item?.salonId || safePayload.booking?.salonId || safePayload.sub?.salonId || safePayload.offer?.salonId || safePayload.notification?.recipientSalonId || null;
+  const eventCustSessId = safePayload.booking?.customerSessionId || safePayload.item?.customerSessionId || safePayload.notification?.customerSessionId || null;
+  const notifRole = safePayload.notification?.recipientRole || null;
+
   for (const client of sseClients) {
     try {
+      const authReq = client._authReq || { headers: {} };
+      const adminAuth = authenticateAdminRequest(authReq);
+      const opAuth = authenticateOperatorRequest(authReq);
+      const custId = client._custAuth ? client._custAuth.id : null;
+
+      let outPayload = null;
+      if (adminAuth) {
+        outPayload = { ...safePayload };
+        if (safePayload.state) outPayload.state = buildScopedStateForRequest(authReq, client._custAuth || null);
+      } else if (opAuth) {
+        if (eventSalonId && opAuth.salonId !== eventSalonId) continue;
+        outPayload = { ...safePayload };
+        if (notifRole && notifRole !== 'operator') delete outPayload.notification;
+        if (safePayload.state) outPayload.state = buildScopedStateForRequest(authReq, client._custAuth || null);
+      } else {
+        // Customer / public SSE: never leak admin/operator/other-customer payloads
+        const isPublicEvt = eventType === 'slots_updated' || (eventType === 'offer_updated' && safePayload.offer?.isLiveNow);
+        const isOwnCustEvt = !!(custId && eventCustSessId && custId === eventCustSessId);
+        if (!isPublicEvt && !isOwnCustEvt) continue;
+        outPayload = { type: eventType };
+        if (safePayload.salonId) outPayload.salonId = safePayload.salonId;
+        if (isOwnCustEvt && safePayload.booking) outPayload.booking = safePayload.booking;
+        if (isOwnCustEvt && safePayload.notification && notifRole === 'customer') outPayload.notification = safePayload.notification;
+        if (safePayload.state) outPayload.state = buildScopedStateForRequest(authReq, client._custAuth || null);
+      }
+
+      const data = JSON.stringify({ type: eventType, payload: outPayload, timestamp: ts });
       client.write(`event: ${eventType}\ndata: ${data}\n\n`);
     } catch (err) {
       sseClients.delete(client);
@@ -363,7 +414,7 @@ setInterval(() => {
   }
 }, 25000);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const publicDir = __dirname;
 const UPLOADS_PORTFOLIO_DIR = path.join(__dirname, 'uploads', 'portfolio');
 const UPLOADS_UPGRADE_RECEIPTS_DIR = path.join(__dirname, 'uploads', 'upgrade_receipts');
@@ -422,7 +473,7 @@ function createInitialState() {
   const savedSalons = loadSalonsFromDisk();
   return {
     selectedCity: 'الخرج',
-    isTestingMode: true,
+    isTestingMode: !IS_PRODUCTION,
     activeOperatorSalonId: 'taj_al_aroos',
     cities: savedCities || [
       { name: 'الخرج', status: 'active', label: 'مفعلة ونشطة حالياً 🌸', salonsCount: 4 },
@@ -1492,6 +1543,12 @@ function processScheduledOffersJob() {
 setInterval(processScheduledOffersJob, 5000);
 
 let db = createInitialState();
+if (IS_PRODUCTION) {
+  db.isTestingMode = false;
+  if (db.isTestingMode !== false) {
+    throw new Error('SECURITY INVARIANT VIOLATION: isTestingMode must be false in production');
+  }
+}
 syncAllSalonsSubscriptions();
 
 function syncCitySalonsCount() {
@@ -1511,6 +1568,9 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-cache, no-store, must-revalidate',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
     ...extraHeaders
   });
   res.end(JSON.stringify(data));
@@ -1590,11 +1650,292 @@ function extractAdminToken(req) {
   return cookies[OWNER_SESSION_COOKIE] || '';
 }
 
-function buildSessionCookieHeader(token, maxAgeSec = Math.floor(OWNER_SESSION_TTL_MS / 1000)) {
+function isHttpsRequest(req) {
+  if (COOKIE_SECURE) return true;
+  if (TRUST_PROXY && req && String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https') return true;
+  return !!(req && req.socket && req.socket.encrypted);
+}
+
+function getCookieSecurityFlags(req, { httpOnly = true } = {}) {
+  const sec = isHttpsRequest(req) ? '; Secure' : '';
+  const ho = httpOnly ? '; HttpOnly' : '';
+  return `; Path=/${ho}; SameSite=Lax${sec}`;
+}
+
+function buildCsrfCookieHeader(token, req = null) {
+  const flags = getCookieSecurityFlags(req, { httpOnly: false });
+  if (!token) return `${CSRF_COOKIE_NAME}=${flags}; Max-Age=0`;
+  return `${CSRF_COOKIE_NAME}=${encodeURIComponent(token)}${flags}; Max-Age=${Math.floor(OWNER_SESSION_TTL_MS / 1000)}`;
+}
+
+function ensureCsrfTokenCookie(req) {
+  const cookies = parseCookies(req);
+  const existing = cookies[CSRF_COOKIE_NAME] || '';
+  if (existing && existing.length >= 16) return { token: existing, cookieHeader: null };
+  const token = crypto.randomBytes(24).toString('hex');
+  return { token, cookieHeader: buildCsrfCookieHeader(token, req) };
+}
+
+function buildSessionCookieHeader(token, maxAgeSec = Math.floor(OWNER_SESSION_TTL_MS / 1000), req = null) {
+  const flags = getCookieSecurityFlags(req, { httpOnly: true });
   if (!token) {
-    return `${OWNER_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+    return `${OWNER_SESSION_COOKIE}=${flags}; Max-Age=0`;
   }
-  return `${OWNER_SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`;
+  return `${OWNER_SESSION_COOKIE}=${encodeURIComponent(token)}${flags}; Max-Age=${maxAgeSec}`;
+}
+
+const OPERATOR_SESSION_COOKIE = 'sayh_operator_session';
+const CUSTOMER_SESSION_COOKIE = 'sayh_customer_session';
+const operatorSessions = new Map();
+const customerSessions = new Map();
+
+function createOperatorSession(salonId) {
+  const token = crypto.randomBytes(24).toString('hex');
+  const now = Date.now();
+  operatorSessions.set(token, {
+    salonId,
+    role: 'operator',
+    createdAt: now,
+    expiresAt: now + OWNER_SESSION_TTL_MS
+  });
+  return token;
+}
+
+function buildOperatorCookieHeader(token, req = null) {
+  const flags = getCookieSecurityFlags(req, { httpOnly: true });
+  if (!token) return `${OPERATOR_SESSION_COOKIE}=${flags}; Max-Age=0`;
+  return `${OPERATOR_SESSION_COOKIE}=${encodeURIComponent(token)}${flags}; Max-Age=${Math.floor(OWNER_SESSION_TTL_MS / 1000)}`;
+}
+
+function isAllowedOriginValue(originStr, req) {
+  if (!originStr) return false;
+  if (ALLOWED_ORIGINS.has(originStr)) return true;
+  if (!IS_PRODUCTION && req && req.headers && req.headers.host) {
+    if (originStr === `http://${req.headers.host}` || originStr === `https://${req.headers.host}`) return true;
+  }
+  return false;
+}
+
+function validateOriginAndCsrf(req, res, pathname) {
+  const method = req.method.toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return true;
+
+  const origin = req.headers.origin ? String(req.headers.origin).trim() : '';
+  const referer = req.headers.referer ? String(req.headers.referer).trim() : '';
+  if (origin) {
+    if (!isAllowedOriginValue(origin, req)) {
+      sendJson(res, 403, { ok: false, code: 'invalid_origin', error: 'مصدر الطلب غير مصرح به (Origin)' });
+      return false;
+    }
+  } else if (referer) {
+    try {
+      const refOrigin = new URL(referer).origin;
+      if (!isAllowedOriginValue(refOrigin, req)) {
+        sendJson(res, 403, { ok: false, code: 'invalid_origin', error: 'مصدر الإحالة غير مصرح به (Referer)' });
+        return false;
+      }
+    } catch (_) {
+      sendJson(res, 403, { ok: false, code: 'invalid_origin', error: 'مصدر الإحالة غير صالح' });
+      return false;
+    }
+  }
+
+  // Bearer-token API clients bypass cookie CSRF (they are not ambiently attached by browsers)
+  const authHdr = String(req.headers.authorization || '').toLowerCase();
+  if (authHdr.startsWith('bearer ')) return true;
+
+  const cookies = parseCookies(req);
+  const hasSessionCookie = !!(cookies[OWNER_SESSION_COOKIE] || cookies[OPERATOR_SESSION_COOKIE] || cookies[CUSTOMER_SESSION_COOKIE]);
+  if (!hasSessionCookie) return true;
+
+  if (IS_PRODUCTION && !origin && !referer) {
+    sendJson(res, 403, { ok: false, code: 'missing_origin', error: 'مطلوب تحديد مصدر الطلب في بيئة الإنتاج' });
+    return false;
+  }
+
+  const csrfCookie = String(cookies[CSRF_COOKIE_NAME] || '');
+  const csrfHeader = String(req.headers['x-csrf-token'] || '');
+  if (!csrfCookie || !csrfHeader) {
+    sendJson(res, 403, { ok: false, code: 'csrf_validation_failed', error: 'مطلوب رمز التحقق الأمني (CSRF Token)' });
+    return false;
+  }
+  const b1 = Buffer.from(csrfCookie, 'utf8');
+  const b2 = Buffer.from(csrfHeader, 'utf8');
+  if (b1.length !== b2.length || !crypto.timingSafeEqual(b1, b2)) {
+    sendJson(res, 403, { ok: false, code: 'csrf_validation_failed', error: 'رمز التحقق الأمني (CSRF Token) غير صالح' });
+    return false;
+  }
+  return true;
+}
+
+function authenticateOperatorRequest(req) {
+  const cookies = parseCookies(req);
+  const token = cookies[OPERATOR_SESSION_COOKIE] || '';
+  if (!token) return null;
+  const sess = operatorSessions.get(token);
+  if (!sess || sess.expiresAt <= Date.now()) {
+    operatorSessions.delete(token);
+    return null;
+  }
+  return { token, salonId: sess.salonId, role: 'operator' };
+}
+
+function ensureCustomerSession(req) {
+  const cookies = parseCookies(req);
+  const existing = cookies[CUSTOMER_SESSION_COOKIE] || '';
+  if (existing && customerSessions.has(existing)) {
+    const s = customerSessions.get(existing);
+    if (s && s.expiresAt > Date.now()) return { id: s.id, cookieHeader: null };
+  }
+  const token = crypto.randomBytes(24).toString('hex');
+  const now = Date.now();
+  const id = `cust_sess_${now}_${crypto.randomBytes(4).toString('hex')}`;
+  customerSessions.set(token, { id, createdAt: now, expiresAt: now + 7 * 24 * 60 * 60 * 1000 });
+  return {
+    id,
+    cookieHeader: `${CUSTOMER_SESSION_COOKIE}=${encodeURIComponent(token)}${getCookieSecurityFlags(req, { httpOnly: true })}; Max-Age=${7 * 24 * 60 * 60}`
+  };
+}
+
+function requireWorkshopAccess(req, res, targetSalonId) {
+  const adminAuth = authenticateAdminRequest(req);
+  if (adminAuth) {
+    const acc = adminAuth.account;
+    if (acc.role === 'super_owner' || (Array.isArray(acc.permissions) && (acc.permissions.includes('salons.edit') || acc.permissions.includes('salons.view') || acc.permissions.includes('bookings.view')))) {
+      return { type: 'admin', account: acc };
+    }
+    sendJson(res, 403, { ok: false, error: 'ليس لديك صلاحية للوصول إلى عمليات هذا المشغل' });
+    return null;
+  }
+  const opAuth = authenticateOperatorRequest(req);
+  if (opAuth) {
+    if (targetSalonId && opAuth.salonId !== targetSalonId) {
+      sendJson(res, 403, { ok: false, code: 'cross_workshop_denied', error: 'غير مصرح لك بالوصول إلى بيانات أو عمليات مشغل آخر' });
+      return null;
+    }
+    return { type: 'operator', salonId: opAuth.salonId };
+  }
+  if (db.isTestingMode === false) {
+    sendJson(res, 401, { ok: false, code: 'operator_auth_required', error: 'يرجى تسجيل الدخول بحساب المشغل المصرح له في وضع الإنتاج' });
+    return null;
+  }
+  if (targetSalonId && db.activeOperatorSalonId && targetSalonId !== db.activeOperatorSalonId) {
+    sendJson(res, 403, { ok: false, code: 'cross_workshop_denied', error: 'غير مصرح بالوصول إلى مشغل غير المشغل النشط في الجلسة' });
+    return null;
+  }
+  return { type: 'testing_simulator', salonId: targetSalonId || db.activeOperatorSalonId };
+}
+
+function buildScopedStateForRequest(req, custAuth = null) {
+  const adminAuth = authenticateAdminRequest(req);
+  const opAuth = authenticateOperatorRequest(req);
+  const isOwner = !!(adminAuth && adminAuth.account.role === 'super_owner');
+  const adminPerms = adminAuth && Array.isArray(adminAuth.account.permissions) ? adminAuth.account.permissions : [];
+  const hasAdminPerm = (k) => isOwner || (!!adminAuth && adminPerms.includes(k));
+  const opSalonId = opAuth ? opAuth.salonId : null;
+  const custId = custAuth ? custAuth.id : null;
+
+  const sanitizeSalon = (s) => {
+    const copy = { ...s };
+    if (!isOwner && !hasAdminPerm('salons.view') && !hasAdminPerm('salons.edit') && opSalonId !== s.id) {
+      delete copy.ownerPhone;
+      delete copy.internalNotes;
+    }
+    return copy;
+  };
+  const sanitizeEmployee = (e) => {
+    const copy = { ...e };
+    if (!isOwner && !hasAdminPerm('salons.view') && opSalonId !== (e.salonId || 'taj_al_aroos')) {
+      delete copy.phone;
+    }
+    return copy;
+  };
+
+  const canSeeAllBookings = hasAdminPerm('bookings.view') || hasAdminPerm('salons.view');
+  const scopedMyBookings = (db.myBookingsList || []).filter(b =>
+    canSeeAllBookings ||
+    (opSalonId && b.salonId === opSalonId) ||
+    (custId && b.customerSessionId === custId)
+  );
+  const scopedPastBookings = (db.pastBookingsList || []).filter(b =>
+    canSeeAllBookings ||
+    (opSalonId && b.salonId === opSalonId) ||
+    (custId && b.customerSessionId === custId)
+  );
+  const scopedGifts = (db.giftsList || []).filter(g =>
+    canSeeAllBookings ||
+    (opSalonId && g.salonId === opSalonId) ||
+    (custId && g.customerSessionId === custId)
+  );
+  const scopedActiveBooking = (db.activeBooking && (
+    canSeeAllBookings ||
+    (opSalonId && db.activeBooking.salonId === opSalonId) ||
+    (custId && db.activeBooking.customerSessionId === custId)
+  )) ? db.activeBooking : null;
+
+  const scopedReceptionBookings = canSeeAllBookings
+    ? (db.receptionBookings || [])
+    : opSalonId
+    ? (db.receptionBookings || []).filter(b => (b.salonId || 'taj_al_aroos') === opSalonId)
+    : [];
+
+  const scopedOwnerSubscriptions = (hasAdminPerm('subscriptions.manage') || hasAdminPerm('salons.view'))
+    ? (db.ownerSubscriptions || [])
+    : opSalonId
+    ? (db.ownerSubscriptions || []).filter(s => s.salonId === opSalonId)
+    : [];
+
+  const scopedOffers = (db.offers || []).filter(o =>
+    hasAdminPerm('offers.manage') ||
+    (opSalonId && o.salonId === opSalonId) ||
+    (!o.hiddenByDowngrade && o.isLiveNow)
+  );
+
+  const scopedPortfolio = (db.portfolio || []).filter(p =>
+    hasAdminPerm('portfolio.moderate') ||
+    (opSalonId && p.salonId === opSalonId) ||
+    p.status === 'approved'
+  );
+
+  const scopedNotifications = (db.notifications || []).filter(n => {
+    if (n.recipientRole === 'admin') return !!adminAuth;
+    if (n.recipientRole === 'operator') return canSeeAllBookings || (!!opSalonId && (!n.recipientSalonId || n.recipientSalonId === opSalonId));
+    return (custId && n.customerSessionId === custId) || canSeeAllBookings;
+  });
+
+  return {
+    selectedCity: db.selectedCity,
+    cities: db.cities || [],
+    salons: (db.salons || []).map(sanitizeSalon),
+    favorites: db.favorites || [],
+    services: db.services || [],
+    employees: (db.employees || []).map(sanitizeEmployee),
+    myBookingsList: scopedMyBookings,
+    activeBooking: scopedActiveBooking,
+    pastBookingsList: scopedPastBookings,
+    giftsList: scopedGifts,
+    receptionBookings: scopedReceptionBookings,
+    ownerSubscriptions: scopedOwnerSubscriptions,
+    ownerKpis: hasAdminPerm('reports.view') ? (db.ownerKpis || {}) : {},
+    packages: db.packages || [],
+    featureDefinitions: db.featureDefinitions || [],
+    offerLimitPolicy: db.offerLimitPolicy || 'active_only',
+    adminAuditLog: hasAdminPerm('reports.view') ? (db.adminAuditLog || []) : [],
+    salonSubscriptionsUsage: db.salonSubscriptionsUsage || {},
+    salonQueueSnapshots: db.salonQueueSnapshots || {},
+    queueSessions: db.queueSessions || [],
+    queueResetLogs: opSalonId ? (db.queueResetLogs || []).filter(l => l.salonId === opSalonId) : (hasAdminPerm('reports.view') ? (db.queueResetLogs || []) : []),
+    notifications: scopedNotifications,
+    offers: scopedOffers,
+    portfolio: scopedPortfolio,
+    platformBankSettings: (hasAdminPerm('settings.manage') || !!opSalonId) ? (db.platformBankSettings || {}) : {},
+    soundSettings: db.soundSettings || {},
+    cooldownUntil: db.cooldownUntil || null,
+    giftsPaused: !!db.giftsPaused,
+    salonOpen: db.salonOpen !== false,
+    isTestingMode: db.isTestingMode !== false,
+    activeOperatorSalonId: opSalonId || (adminAuth ? db.activeOperatorSalonId : null)
+  };
 }
 
 function loadOwnerAuthDb() {
@@ -1617,9 +1958,7 @@ let ownerAuthDb = loadOwnerAuthDb();
 
 function saveOwnerAuthDb() {
   try {
-    const dir = path.dirname(OWNER_AUTH_FILE);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(OWNER_AUTH_FILE, JSON.stringify(ownerAuthDb, null, 2), 'utf-8');
+    atomicWriteJsonSync(OWNER_AUTH_FILE, ownerAuthDb);
   } catch (err) {
     console.error('Could not save owner_auth.json:', err.message);
   }
@@ -1806,18 +2145,21 @@ function parseBody(req) {
 
 async function handleApi(req, res, pathname) {
   const method = req.method.toUpperCase();
+  if (!validateOriginAndCsrf(req, res, pathname)) return;
 
   // --- Owner & Admin Auth & Management APIs ---
   if (method === 'GET' && pathname === '/api/owner/auth/status') {
     const hasOwner = (ownerAuthDb.accounts || []).some(a => a.role === 'super_owner' && a.status !== 'deleted');
     const auth = authenticateAdminRequest(req);
+    const csrf = ensureCsrfTokenCookie(req);
+    const headers = csrf.cookieHeader ? { 'Set-Cookie': csrf.cookieHeader } : {};
     return sendJson(res, 200, {
       ok: true,
       needsBootstrap: !hasOwner,
       authenticated: !!auth,
       user: auth ? sanitizeAccountForClient(auth.account) : null,
       permissionCatalog: OWNER_PERMISSION_CATALOG
-    });
+    }, headers);
   }
 
   if (method === 'POST' && pathname === '/api/owner/auth/bootstrap') {
@@ -1852,12 +2194,14 @@ async function handleApi(req, res, pathname) {
     ownerAuthDb.accounts.push(ownerAcc);
     recordOwnerSecurityLog(ownerAcc, 'owner_bootstrapped', ownerAcc, 'إعداد حساب مالك التطبيق الأول');
     const { token } = createAdminSession(ownerAcc);
+    const csrfTok = crypto.randomBytes(24).toString('hex');
     return sendJson(res, 201, {
       ok: true,
       token,
+      csrfToken: csrfTok,
       user: sanitizeAccountForClient(ownerAcc),
       permissionCatalog: OWNER_PERMISSION_CATALOG
-    }, { 'Set-Cookie': buildSessionCookieHeader(token) });
+    }, { 'Set-Cookie': [buildSessionCookieHeader(token, undefined, req), buildCsrfCookieHeader(csrfTok, req)] });
   }
 
   if (method === 'POST' && pathname === '/api/owner/auth/login') {
@@ -1891,12 +2235,14 @@ async function handleApi(req, res, pathname) {
     saveOwnerAuthDb();
     recordOwnerSecurityLog(account, 'login_success', account, 'تسجيل دخول ناجح');
     const { token } = createAdminSession(account);
+    const csrfTok = crypto.randomBytes(24).toString('hex');
     return sendJson(res, 200, {
       ok: true,
       token,
+      csrfToken: csrfTok,
       user: sanitizeAccountForClient(account),
       permissionCatalog: OWNER_PERMISSION_CATALOG
-    }, { 'Set-Cookie': buildSessionCookieHeader(token) });
+    }, { 'Set-Cookie': [buildSessionCookieHeader(token, undefined, req), buildCsrfCookieHeader(csrfTok, req)] });
   }
 
   if (method === 'POST' && pathname === '/api/owner/auth/logout') {
@@ -1905,7 +2251,7 @@ async function handleApi(req, res, pathname) {
       ownerAuthDb.sessions = (ownerAuthDb.sessions || []).filter(s => s.tokenHash !== auth.tokenHash);
       recordOwnerSecurityLog(auth.account, 'logout', auth.account, 'تسجيل خروج');
     }
-    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildSessionCookieHeader('') });
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildSessionCookieHeader('', 0, req) });
   }
 
   if (method === 'GET' && pathname === '/api/owner/account') {
@@ -2130,18 +2476,38 @@ async function handleApi(req, res, pathname) {
   if (method === 'GET' && pathname === '/api/state') {
     (db.salons || []).forEach(s => syncSalonQueueState(s.id, { notify: false }));
     syncAllSalonsSubscriptions();
-    return sendJson(res, 200, { ok: true, state: db });
+    const custAuth = ensureCustomerSession(req);
+    const csrf = ensureCsrfTokenCookie(req);
+    const scoped = buildScopedStateForRequest(req, custAuth);
+    const cookies = [];
+    if (custAuth.cookieHeader) cookies.push(custAuth.cookieHeader);
+    if (csrf.cookieHeader) cookies.push(csrf.cookieHeader);
+    const headers = cookies.length ? { 'Set-Cookie': cookies } : {};
+    return sendJson(res, 200, { ok: true, state: scoped }, headers);
   }
 
   if (method === 'POST' && pathname === '/api/reset') {
+    if (process.env.NODE_ENV === 'production' || db.isTestingMode === false) {
+      return sendJson(res, 403, { ok: false, code: 'reset_disabled_in_production', error: 'عملية إعادة التعيين معطلة في بيئة الإنتاج' });
+    }
+    const auth = requireAdminPermission(req, res, 'super_owner_only');
+    if (!auth) return;
+    const body = await parseBody(req).catch(() => ({}));
+    if (body.confirmReset !== 'CONFIRM_RESET_ALL_DATA') {
+      return sendJson(res, 400, { ok: false, code: 'confirmation_required', error: 'مطلوب تأكيد صريح لإعادة التعيين (confirmReset)' });
+    }
     db = createInitialState();
     syncAllSalonsSubscriptions();
-    return sendJson(res, 200, { ok: true, state: db });
+    recordOwnerSecurityLog(auth.account, 'system_data_reset', null, 'إعادة تعيين بيانات الاختبار المحلية بواسطة مالك التطبيق');
+    return sendJson(res, 200, { ok: true, state: buildScopedStateForRequest(req) });
   }
 
   if (method === 'POST' && pathname === '/api/cooldown/skip') {
+    if (process.env.NODE_ENV === 'production' || db.isTestingMode === false) {
+      return sendJson(res, 403, { ok: false, error: 'غير متاح في وضع الإنتاج' });
+    }
     db.cooldownUntil = null;
-    return sendJson(res, 200, { ok: true, state: db });
+    return sendJson(res, 200, { ok: true, state: buildScopedStateForRequest(req) });
   }
 
   if (method === 'POST' && pathname === '/api/favorites/toggle') {
@@ -2156,11 +2522,13 @@ async function handleApi(req, res, pathname) {
 
   // Real-Time Server-Sent Events (SSE) Stream
   if (method === 'GET' && pathname === '/api/realtime/stream') {
+    const custAuth = ensureCustomerSession(req);
+    res._authReq = { headers: { ...req.headers } };
+    res._custAuth = custAuth;
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
-      'Connection': 'keep-alive',
-      'Access-Control-Allow-Origin': '*'
+      'Connection': 'keep-alive'
     });
     res.write(': connected\n\n');
     sseClients.add(res);
@@ -2408,6 +2776,7 @@ async function handleApi(req, res, pathname) {
     // Link existing customer account by phone if present (without auto-creating accounts)
     const matchedCustomer = (db.myBookingsList || []).find(b => b.customerPhone && b.customerPhone === reqPhone && b.customerId);
     const linkedCustomerId = matchedCustomer ? matchedCustomer.customerId : null;
+    const custAuth = ensureCustomerSession(req);
 
     const newBooking = {
       id: bookingCode,
@@ -2421,6 +2790,7 @@ async function handleApi(req, res, pathname) {
       salonId: salon.id,
       salonName: salon.name,
       customerId: linkedCustomerId,
+      customerSessionId: custAuth.id,
       customerName: body.customerName || 'العميلة (سارة محمد)',
       customerPhone: reqPhone,
       serviceName: effectiveServices.map(s => s.name).join(' + '),
@@ -2476,6 +2846,7 @@ async function handleApi(req, res, pathname) {
         code: bookingCode,
         salonId: salon.id,
         salonName: salon.name,
+        customerSessionId: custAuth.id,
         turnNumber: turnNumber,
         currentServingNumber: newBooking.currentServing,
         waitingAhead: newBooking.waitingAhead,
@@ -2614,7 +2985,8 @@ async function handleApi(req, res, pathname) {
     });
     broadcastEvent('slots_updated', { salonId: salon.id });
 
-    return sendJson(res, 200, { ok: true, booking: newBooking, receptionBooking: newRecBooking, state: db });
+    const extraHeaders = custAuth.cookieHeader ? { 'Set-Cookie': custAuth.cookieHeader } : {};
+    return sendJson(res, 200, { ok: true, booking: newBooking, receptionBooking: newRecBooking, state: buildScopedStateForRequest(req, custAuth) }, extraHeaders);
     });
   }
 
@@ -2627,6 +2999,16 @@ async function handleApi(req, res, pathname) {
     const id = decodeURIComponent(pathname.split('/')[3]);
     const booking = (db.myBookingsList || []).find(b => b.id === id || b.code === id);
     if (!booking) return sendJson(res, 404, { ok: false, error: 'الحجز غير موجود' });
+    const custAuthCancel = ensureCustomerSession(req);
+    const opAuthCancel = authenticateOperatorRequest(req);
+    if (!adminAuth && !(opAuthCancel && opAuthCancel.salonId === booking.salonId)) {
+      if (booking.customerSessionId && booking.customerSessionId !== custAuthCancel.id && db.isTestingMode === false) {
+        return sendJson(res, 403, { ok: false, error: 'غير مصرح لك بإلغاء حجز عميل آخر' });
+      }
+    }
+    if (booking.status === 'cancelled') {
+      return sendJson(res, 409, { ok: false, error: 'تم إلغاء هذا الحجز مسبقاً' });
+    }
 
     booking.status = 'cancelled';
     booking.statusLabel = 'ملغى مباشرة (V164)';
@@ -2639,6 +3021,8 @@ async function handleApi(req, res, pathname) {
       rec.status = 'cancelled';
       rec.statusLabel = 'ملغى من العميلة';
     }
+    syncSalonQueueState(booking.salonId);
+    saveBookingsToDisk();
     // Activate 15-minute Anti-Spam Cooldown
     db.cooldownUntil = Date.now() + 15 * 60 * 1000;
     const cancelNotif = {
@@ -2690,6 +3074,7 @@ async function handleApi(req, res, pathname) {
     if (body.salonId && salon.id !== body.salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بتعديل حجز مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     return withSalonLock(salon.id, async () => {
       const targetIso = (body.isoDate || '').trim();
@@ -2765,6 +3150,14 @@ async function handleApi(req, res, pathname) {
     if (!booking) return sendJson(res, 404, { ok: false, error: 'الحجز غير موجود' });
     const salon = db.salons.find(s => s.id === (booking.salonId || 'taj_al_aroos'));
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    const adminAuthAmend = authenticateAdminRequest(req);
+    const custAuthAmend = ensureCustomerSession(req);
+    const opAuthAmend = authenticateOperatorRequest(req);
+    if (!adminAuthAmend && !(opAuthAmend && opAuthAmend.salonId === salon.id)) {
+      if (booking.customerSessionId && booking.customerSessionId !== custAuthAmend.id && db.isTestingMode === false) {
+        return sendJson(res, 403, { ok: false, error: 'غير مصرح لك بتعديل حجز عميل آخر' });
+      }
+    }
 
     return withSalonLock(salon.id, async () => {
       if (salon.isTemporarilyClosed || salon.isOpen === false) {
@@ -3001,6 +3394,7 @@ async function handleApi(req, res, pathname) {
     }
     const salon = db.salons.find(s => s.id === (booking.salonId || 'taj_al_aroos'));
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     return withSalonLock(salon.id, async () => {
       if (!booking.pendingAmendment) {
@@ -3152,6 +3546,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح برفض تعديل لمشغل آخر 🔒' });
     }
     const salonId = booking.salonId || 'taj_al_aroos';
+    if (!requireWorkshopAccess(req, res, salonId)) return;
     return withSalonLock(salonId, async () => {
       if (!booking.pendingAmendment) {
         return sendJson(res, 400, { ok: false, error: 'لا يوجد طلب تعديل معلق لهذا الحجز' });
@@ -3213,72 +3608,75 @@ async function handleApi(req, res, pathname) {
     const item = (db.receptionBookings || []).find(x => x.code === id || x.id === id || x.id === Number(id));
     if (!item) return sendJson(res, 404, { ok: false, error: 'الطلب غير موجود' });
 
-    // Enforce salon security check
-    if (!db.isTestingMode && body.salonId && item.salonId && body.salonId !== item.salonId) {
-      return sendJson(res, 403, { ok: false, error: 'غير مصرح لك بقبول حجوزات تابعة لمشغل آخر (403 Forbidden)' });
-    }
-    if (item.status === 'confirmed' || item.status === 'in_service' || item.status === 'completed') {
-      return sendJson(res, 400, { ok: false, error: 'تم قبول وتأكيد هذا الحجز مسبقاً' });
-    }
-    const reqDepAmt = Number(item.requiredDeposit || 0);
-    const curPaidAmt = Number(item.amountPaid || 0);
-    const isPayVerified = item.paymentStatus === 'paid_verified' || item.paymentStatus === 'paid' || (reqDepAmt > 0 && curPaidAmt >= reqDepAmt);
-    if (reqDepAmt > 0 && !isPayVerified) {
-      return sendJson(res, 400, {
-        ok: false,
-        code: 'deposit_not_verified',
-        error: 'لا يمكن اعتماد الحجز قبل مراجعة وقبول إثبات دفع المقدم المطلوب'
+    if (!requireWorkshopAccess(req, res, item.salonId)) return;
+
+    return withSalonLock(item.salonId || 'taj_al_aroos', async () => {
+      if (item.status === 'confirmed' || item.status === 'in_service' || item.status === 'completed') {
+        return sendJson(res, 400, { ok: false, error: 'تم قبول وتأكيد هذا الحجز مسبقاً' });
+      }
+      if (item.status === 'cancelled' || item.status === 'rejected') {
+        return sendJson(res, 409, { ok: false, error: 'لا يمكن قبول حجز ملغي أو مرفوض' });
+      }
+      const reqDepAmt = Number(item.requiredDeposit || 0);
+      const curPaidAmt = Number(item.amountPaid || 0);
+      const isPayVerified = item.paymentStatus === 'paid_verified' || item.paymentStatus === 'paid' || (reqDepAmt > 0 && curPaidAmt >= reqDepAmt);
+      if (reqDepAmt > 0 && !isPayVerified) {
+        return sendJson(res, 400, {
+          ok: false,
+          code: 'deposit_not_verified',
+          error: 'لا يمكن اعتماد الحجز قبل مراجعة وقبول إثبات دفع المقدم المطلوب'
+        });
+      }
+
+      item.status = 'confirmed'; // Accepted
+      item.statusLabel = 'مقبول';
+      item.acceptedAt = new Date().toISOString();
+
+      // Synchronize customer booking
+      if (item.linkedBookingId || item.code) {
+        const b = (db.myBookingsList || []).find(x => x.id === item.linkedBookingId || x.code === item.code);
+        if (b) {
+          b.status = 'confirmed';
+          b.statusLabel = 'تم قبول الحجز';
+          b.acceptedAt = item.acceptedAt;
+        }
+        if (db.activeBooking && (db.activeBooking.id === item.linkedBookingId || db.activeBooking.code === item.code)) {
+          db.activeBooking.status = 'confirmed';
+          db.activeBooking.statusLabel = 'تم قبول الحجز';
+        }
+      }
+      syncSalonQueueState(item.salonId);
+
+      // Customer Notification (Real in-app notification saved in DB with dedupe)
+      const custNotif = pushNotification({
+        id: `n_cust_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        dedupeKey: `approve_${item.id}`,
+        recipientRole: 'customer',
+        bookingId: item.linkedBookingId || item.id,
+        bookingCode: item.code || item.id,
+        turnNumber: item.turnNumber,
+        salonName: item.salonName || 'تاج العروس',
+        title: 'تم قبول حجزك بنجاح! 🎉',
+        text: `تم قبول حجزك بنجاح! وافق المشغل على حجزك، رقم دورك هو (${item.turnNumber}).`,
+        type: 'booking_accepted'
       });
-    }
 
-    item.status = 'confirmed'; // Accepted
-    item.statusLabel = 'مقبول';
-    item.acceptedAt = new Date().toISOString();
+      saveBookingsToDisk();
 
-    // Synchronize customer booking
-    if (item.linkedBookingId || item.code) {
-      const b = (db.myBookingsList || []).find(x => x.id === item.linkedBookingId || x.code === item.code);
-      if (b) {
-        b.status = 'confirmed';
-        b.statusLabel = 'تم قبول الحجز';
-        b.acceptedAt = item.acceptedAt;
-      }
-      if (db.activeBooking && (db.activeBooking.id === item.linkedBookingId || db.activeBooking.code === item.code)) {
-        db.activeBooking.status = 'confirmed';
-        db.activeBooking.statusLabel = 'تم قبول الحجز';
-      }
-    }
-    syncSalonQueueState(item.salonId);
+      // Real-Time Broadcast
+      broadcastEvent('booking_accepted', {
+        bookingId: item.linkedBookingId,
+        bookingCode: item.code || item.id,
+        turnNumber: item.turnNumber,
+        salonId: item.salonId,
+        salonName: item.salonName,
+        item,
+        notification: custNotif,
+        state: db
+      });
 
-    // Customer Notification (Real in-app notification saved in DB with dedupe)
-    const custNotif = pushNotification({
-      id: `n_cust_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      dedupeKey: `approve_${item.id}`,
-      recipientRole: 'customer',
-      bookingId: item.linkedBookingId || item.id,
-      bookingCode: item.code || item.id,
-      turnNumber: item.turnNumber,
-      salonName: item.salonName || 'تاج العروس',
-      title: 'تم قبول حجزك بنجاح! 🎉',
-      text: `تم قبول حجزك بنجاح! وافق المشغل على حجزك، رقم دورك هو (${item.turnNumber}).`,
-      type: 'booking_accepted'
+      return sendJson(res, 200, { ok: true, item, notification: custNotif, state: buildScopedStateForRequest(req) });
     });
-
-    saveBookingsToDisk();
-
-    // Real-Time Broadcast
-    broadcastEvent('booking_accepted', {
-      bookingId: item.linkedBookingId,
-      bookingCode: item.code || item.id,
-      turnNumber: item.turnNumber,
-      salonId: item.salonId,
-      salonName: item.salonName,
-      item,
-      notification: custNotif,
-      state: db
-    });
-
-    return sendJson(res, 200, { ok: true, item, notification: custNotif, state: db });
   }
 
   // Operator Reject Booking Endpoint
@@ -3288,10 +3686,7 @@ async function handleApi(req, res, pathname) {
     const item = (db.receptionBookings || []).find(x => x.code === id || x.id === id || x.id === Number(id));
     if (!item) return sendJson(res, 404, { ok: false, error: 'الطلب غير موجود' });
 
-    // Enforce salon security check
-    if (!db.isTestingMode && body.salonId && item.salonId && body.salonId !== item.salonId) {
-      return sendJson(res, 403, { ok: false, error: 'غير مصرح لك برفض حجوزات تابعة لمشغل آخر (403 Forbidden)' });
-    }
+    if (!requireWorkshopAccess(req, res, item.salonId)) return;
 
     const rejectionReason = (body.reason || 'نعتذر، المشغل مكتمل حالياً ولا يمكن استقبال حجوزات جديدة').trim();
     item.status = 'rejected';
@@ -3358,10 +3753,18 @@ async function handleApi(req, res, pathname) {
     const u = new URL(req.url, 'http://localhost');
     const role = u.searchParams.get('role') || 'customer';
     const salonId = u.searchParams.get('salonId') || '';
+    const adminAuth = authenticateAdminRequest(req);
+    const custAuth = ensureCustomerSession(req);
+    if (role === 'admin' && !adminAuth) {
+      return sendJson(res, 401, { ok: false, code: 'auth_required', error: 'يرجى تسجيل الدخول للوصول إلى إشعارات الإدارة' });
+    }
+    if (role === 'operator') {
+      if (!requireWorkshopAccess(req, res, salonId)) return;
+    }
     const filtered = (db.notifications || []).filter(n => {
       if (role === 'admin') return n.recipientRole === 'admin';
       if (role === 'operator') return n.recipientRole === 'operator' && (!n.recipientSalonId || !salonId || n.recipientSalonId === salonId);
-      return n.recipientRole === 'customer' || !n.recipientRole;
+      return (n.recipientRole === 'customer' || !n.recipientRole) && (!n.customerSessionId || n.customerSessionId === custAuth.id || !!adminAuth);
     });
     return sendJson(res, 200, { ok: true, notifications: filtered, unreadCount: filtered.filter(n => !n.read).length });
   }
@@ -3653,6 +4056,8 @@ async function handleApi(req, res, pathname) {
     if ((item.salonId || 'taj_al_aroos') !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بإدارة أدوار مشغل آخر 🔒' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId || salonId)) return;
+    if (!requireWorkshopAccess(req, res, item.salonId || salonId)) return;
     if (item.status === 'in_service') {
       return sendJson(res, 400, { ok: false, error: 'هذا العميل قيد الخدمة حالياً بالفعل' });
     }
@@ -3683,6 +4088,7 @@ async function handleApi(req, res, pathname) {
     if (salonId && (item.salonId || 'taj_al_aroos') !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بإدارة أدوار مشغل آخر 🔒' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId || 'taj_al_aroos')) return;
     if (item.status === 'skipped') {
       return sendJson(res, 200, { ok: true, idempotent: true, item, state: db });
     }
@@ -3739,6 +4145,8 @@ async function handleApi(req, res, pathname) {
     if (salonId && (item.salonId || 'taj_al_aroos') !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بإدارة أدوار مشغل آخر 🔒' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId || 'taj_al_aroos')) return;
+    if (!requireWorkshopAccess(req, res, item.salonId || 'taj_al_aroos')) return;
     if (item.status === 'confirmed') {
       return sendJson(res, 200, { ok: true, idempotent: true, item, state: db });
     }
@@ -3783,6 +4191,7 @@ async function handleApi(req, res, pathname) {
     if ((item.salonId || 'taj_al_aroos') !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بإدارة أدوار مشغل آخر 🔒' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId || salonId)) return;
     if (item.status === 'completed') {
       return sendJson(res, 400, { ok: false, error: 'تم إنهاء هذا الدور مسبقاً' });
     }
@@ -3833,6 +4242,7 @@ async function handleApi(req, res, pathname) {
     }
     const salon = (db.salons || []).find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salonId)) return;
 
     const startNum = Number(body.startNumber);
     if (!Number.isInteger(startNum) || startNum < 1) {
@@ -3920,6 +4330,7 @@ async function handleApi(req, res, pathname) {
     if ((item.salonId || 'taj_al_aroos') !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بإلغاء أدوار مشغل آخر 🔒' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId || salonId)) return;
     if (item.status === 'cancelled' || item.status === 'completed') {
       return sendJson(res, 400, { ok: false, error: 'لا يمكن إلغاء دور مكتمل أو ملغي مسبقاً' });
     }
@@ -3949,6 +4360,7 @@ async function handleApi(req, res, pathname) {
   if (method === 'POST' && pathname === '/api/reception/advance-queue') {
     const body = await parseBody(req);
     const salonId = body.salonId || 'taj_al_aroos';
+    if (!requireWorkshopAccess(req, res, salonId)) return;
     const currentInService = db.receptionBookings.find(x => !x.isGift && (x.salonId || 'taj_al_aroos') === salonId && x.status === 'in_service');
     if (currentInService) {
       currentInService.status = 'completed';
@@ -3975,6 +4387,7 @@ async function handleApi(req, res, pathname) {
   if (method === 'POST' && pathname === '/api/reception/settings') {
     const body = await parseBody(req);
     const salonId = body.salonId || db.activeOperatorSalonId || 'taj_al_aroos';
+    if (!requireWorkshopAccess(req, res, salonId)) return;
     const targetSalon = db.salons.find(s => s.id === salonId);
     if (typeof body.giftsPaused === 'boolean') {
       db.giftsPaused = body.giftsPaused;
@@ -4166,6 +4579,7 @@ async function handleApi(req, res, pathname) {
     if (!salonId || targetSalonId !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بمراجعة إثبات دفع لحجز مشغل آخر 🔒' });
     }
+    if (!requireWorkshopAccess(req, res, targetSalonId)) return;
 
     const total = Number(bookingRef.totalAmount ?? bookingRef.totalPrice ?? 0);
     const prevPaid = Number(bookingRef.amountPaid || 0);
@@ -4309,11 +4723,10 @@ async function handleApi(req, res, pathname) {
     const body = await parseBody(req);
     const salonId = body.salonId;
     if (!salonId) return sendJson(res, 400, { ok: false, error: 'معرف المشغل مطلوب' });
-    if (!db.isTestingMode && db.activeOperatorSalonId && salonId !== db.activeOperatorSalonId) {
-      return sendJson(res, 403, { ok: false, error: 'غير مصرح بتعديل بيانات مشغل آخر 🔒' });
-    }
+    if (!requireWorkshopAccess(req, res, salonId)) return;
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     if (body.name && String(body.name).trim().length >= 2) {
       const newName = String(body.name).trim();
@@ -4579,6 +4992,7 @@ async function handleApi(req, res, pathname) {
     const salonId = decodeURIComponent(pathname.split('/')[3]);
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
     if (salon.isTemporarilyClosed || salon.isOpen === false) {
       return sendJson(res, 200, {
         ok: true,
@@ -5525,6 +5939,7 @@ async function handleApi(req, res, pathname) {
     const salonId = decodeURIComponent(pathname.split('/')[4]);
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     const body = await parseBody(req);
     const currentSub = ensureSalonSubscription(salon);
@@ -5594,6 +6009,7 @@ async function handleApi(req, res, pathname) {
     const salonId = body.salonId || db.activeOperatorSalonId;
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     const planKey = normalizePlanKey(body.plan);
     if (!PACKAGE_CATALOG[planKey] || planKey === 'free') {
@@ -5691,6 +6107,7 @@ async function handleApi(req, res, pathname) {
     if (body.salonId && sub.salonId !== body.salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بإلغاء طلب مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, sub.salonId)) return;
     if (sub.status === 'approved' || sub.status === 'active') {
       return sendJson(res, 409, { ok: false, error: 'لا يمكن إلغاء طلب تمت الموافقة عليه بالفعل' });
     }
@@ -5727,6 +6144,7 @@ async function handleApi(req, res, pathname) {
     const salonId = body.salonId || db.activeOperatorSalonId;
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     return withSalonLock(salon.id, async () => {
       const featureGate = checkSalonFeature(salon.id, 'create_offers');
@@ -5853,6 +6271,7 @@ async function handleApi(req, res, pathname) {
     if (body.salonId && offer.salonId !== body.salonId) {
       return sendJson(res, 403, { ok: false, code: 'forbidden_cross_workshop', error: 'غير مصرح بتعديل عرض مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, offer.salonId)) return;
     if (offer.status === 'cancelled_permanently') {
       return sendJson(res, 400, { ok: false, code: 'offer_cancelled_permanently', error: 'لا يمكن تعديل عرض تم إلغاؤه نهائياً' });
     }
@@ -5953,6 +6372,7 @@ async function handleApi(req, res, pathname) {
     if (body.salonId && offer.salonId !== body.salonId) {
       return sendJson(res, 403, { ok: false, code: 'forbidden_cross_workshop', error: 'غير مصرح بإدارة عرض مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, offer.salonId)) return;
     return withSalonLock(offer.salonId, async () => {
       const action = body.action;
       if (offer.status === 'cancelled_permanently') {
@@ -6015,6 +6435,7 @@ async function handleApi(req, res, pathname) {
     if (body.salonId && offer.salonId !== body.salonId) {
       return sendJson(res, 403, { ok: false, code: 'forbidden_cross_workshop', error: 'غير مصرح بتعديل عرض مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, offer.salonId)) return;
     if (offer.status === 'cancelled_permanently' || offer.status === 'deleted') {
       return sendJson(res, 400, { ok: false, error: 'لا يمكن تمييز عرض ملغي نهائياً' });
     }
@@ -6049,6 +6470,7 @@ async function handleApi(req, res, pathname) {
     if (body && body.salonId && db.offers[idx].salonId !== body.salonId) {
       return sendJson(res, 403, { ok: false, code: 'forbidden_cross_workshop', error: 'غير مصرح بحذف عرض مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, db.offers[idx].salonId)) return;
     const deletedOffer = db.offers[idx];
     db.offers.splice(idx, 1);
     syncAllSalonsSubscriptions();
@@ -6292,8 +6714,10 @@ async function handleApi(req, res, pathname) {
   // Workshop Real Reports & Analytics + Sayh Opportunities (VIP & PRO)
   if (method === 'GET' && pathname.match(/^\/api\/reception\/reports\/[^/]+$/)) {
     const salonId = decodeURIComponent(pathname.split('/')[4]);
+    if (!requireWorkshopAccess(req, res, salonId)) return;
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     const reportGate = checkSalonFeature(salon.id, 'monthly_reports');
     if (!reportGate.allowed) {
@@ -6512,6 +6936,7 @@ async function handleApi(req, res, pathname) {
     const salonId = body.salonId || db.activeOperatorSalonId;
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     const name = (body.name || '').trim();
     const description = (body.description || '').trim();
@@ -6580,6 +7005,7 @@ async function handleApi(req, res, pathname) {
     if (srv.salonId && srv.salonId !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بتعديل خدمة مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, srv.salonId || salonId)) return;
 
     const targetSalonKey = srv.salonId || salonId;
     return withSalonLock(targetSalonKey, async () => {
@@ -6650,6 +7076,7 @@ async function handleApi(req, res, pathname) {
     if (!srv.salonId) {
       return sendJson(res, 403, { ok: false, error: 'لا يمكن حذف الخدمات الأساسية للنظام' });
     }
+    if (!requireWorkshopAccess(req, res, srv.salonId)) return;
     db.services.splice(idx, 1);
     saveServicesToDisk();
     syncAllSalonsSubscriptions();
@@ -6663,6 +7090,7 @@ async function handleApi(req, res, pathname) {
     const salonId = body.salonId || db.activeOperatorSalonId;
     const salon = db.salons.find(s => s.id === salonId);
     if (!salon) return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
+    if (!requireWorkshopAccess(req, res, salon.id)) return;
 
     const name = (body.name || '').trim();
     const phone = (body.phone || '').trim();
@@ -6728,6 +7156,7 @@ async function handleApi(req, res, pathname) {
     if (emp.salonId && emp.salonId !== salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بتعديل موظفة مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, emp.salonId || salonId)) return;
 
     const targetSalonKey = emp.salonId || salonId;
     return withSalonLock(targetSalonKey, async () => {
@@ -6794,6 +7223,7 @@ async function handleApi(req, res, pathname) {
     if (!emp.salonId) {
       return sendJson(res, 403, { ok: false, error: 'لا يمكن حذف الموظفات الأساسيات للنظام' });
     }
+    if (!requireWorkshopAccess(req, res, emp.salonId)) return;
     db.employees.splice(idx, 1);
     saveEmployeesToDisk();
     syncAllSalonsSubscriptions();
@@ -6985,6 +7415,10 @@ async function handleApi(req, res, pathname) {
       if (!fileData || !fileName) {
         return sendJson(res, 400, { ok: false, error: 'لم يتم استلام بيانات الملف بشكل صحيح' });
       }
+      if (purpose !== 'booking_receipt') {
+        const targetUploadSalon = salonId || db.activeOperatorSalonId;
+        if (targetUploadSalon && !requireWorkshopAccess(req, res, targetUploadSalon)) return;
+      }
 
       const ext = path.extname(fileName).toLowerCase();
       const allowedServiceExts = ['.jpg', '.jpeg', '.png', '.webp'];
@@ -7100,13 +7534,20 @@ async function handleApi(req, res, pathname) {
   }
 
   if (method === 'GET' && pathname === '/api/portfolio') {
-    return sendJson(res, 200, { ok: true, portfolio: db.portfolio || [] });
+    const adminAuth = authenticateAdminRequest(req);
+    const opAuth = authenticateOperatorRequest(req);
+    const canModerate = !!(adminAuth && (adminAuth.account.role === 'super_owner' || (Array.isArray(adminAuth.account.permissions) && adminAuth.account.permissions.includes('portfolio.moderate'))));
+    const list = (db.portfolio || []).filter(p =>
+      canModerate || (opAuth && p.salonId === opAuth.salonId) || p.status === 'approved'
+    );
+    return sendJson(res, 200, { ok: true, portfolio: list });
   }
 
   // Add new portfolio item (by salon operator) - strictly created as 'pending'
   if (method === 'POST' && pathname === '/api/portfolio') {
     const body = await parseBody(req);
     const { salonId, salonName, type, title, url, thumbnail, sourceType, fileName, fileSize } = body;
+    if (salonId && !requireWorkshopAccess(req, res, salonId)) return;
     const cleanupUnusedUpload = (targetUrl) => {
       try {
         if (targetUrl && String(targetUrl).startsWith('/uploads/portfolio/')) {
@@ -7222,6 +7663,7 @@ async function handleApi(req, res, pathname) {
     if (!item) {
       return sendJson(res, 404, { ok: false, error: 'العنصر غير موجود' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId)) return;
 
     if (body.title) item.title = body.title.trim();
     if (body.url) item.url = body.url.trim();
@@ -7247,6 +7689,7 @@ async function handleApi(req, res, pathname) {
     if (body && body.salonId && target.salonId !== body.salonId) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح بحذف عمل مشغل آخر' });
     }
+    if (!requireWorkshopAccess(req, res, target.salonId)) return;
     const removed = db.portfolio.splice(idx, 1)[0];
     try {
       if (removed.url && String(removed.url).startsWith('/uploads/portfolio/')) {
@@ -7274,6 +7717,7 @@ async function handleApi(req, res, pathname) {
     if (!item) {
       return sendJson(res, 404, { ok: false, error: 'العنصر غير موجود' });
     }
+    if (!requireWorkshopAccess(req, res, item.salonId)) return;
 
     if (action === 'approve') {
       item.status = 'approved';
@@ -7326,8 +7770,11 @@ async function handleApi(req, res, pathname) {
     });
   }
 
-  // 2. Toggle Testing Mode (Admin control)
+  // 2. Toggle Testing Mode (Admin control — locked in NODE_ENV=production)
   if (method === 'POST' && pathname === '/api/admin/toggle-testing-mode') {
+    if (IS_PRODUCTION) {
+      return sendJson(res, 403, { ok: false, code: 'production_locked', error: 'لا يمكن تفعيل وضع الاختبار في بيئة الإنتاج (NODE_ENV=production)' });
+    }
     if (!requireAdminPermission(req, res, 'settings.manage')) return;
     const body = await parseBody(req);
     if (typeof body.isTestingMode === 'boolean') {
@@ -7338,52 +7785,70 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, {
       ok: true,
       isTestingMode: db.isTestingMode,
-      state: db
+      state: buildScopedStateForRequest(req)
     });
   }
 
-  // 3. Switch Operator Salon (Used in Testing Mode)
+  // 3. Switch Operator Salon (Session-bound; never trusts client role/salon headers)
   if (method === 'POST' && pathname === '/api/operator/switch-salon') {
     const body = await parseBody(req);
-    const targetSalonId = body.salonId;
-    const callerRole = req.headers['x-operator-role'] || 'admin';
-    const callerSalon = req.headers['x-operator-salon-id'] || db.activeOperatorSalonId;
-
-    // Production security constraint:
-    if (db.isTestingMode === false && callerRole !== 'admin') {
-      if (callerSalon && callerSalon !== targetSalonId) {
-        return sendJson(res, 403, {
-          ok: false,
-          error: 'غير مصرح لك بالوصول إلى لوحة تحكم مشغل آخر (تم تفعيل حماية الإنتاج Production)'
-        });
-      }
-    }
-
+    const targetSalonId = String(body.salonId || '').trim();
     const salon = db.salons.find(s => s.id === targetSalonId);
     if (!salon) {
       return sendJson(res, 404, { ok: false, error: 'المشغل غير موجود' });
     }
 
+    const adminAuth = authenticateAdminRequest(req);
+    const opAuth = authenticateOperatorRequest(req);
+    if (db.isTestingMode === false) {
+      if (adminAuth) {
+        if (adminAuth.account.role !== 'super_owner' && !(Array.isArray(adminAuth.account.permissions) && adminAuth.account.permissions.includes('salons.view'))) {
+          return sendJson(res, 403, { ok: false, error: 'ليس لديك صلاحية للوصول إلى لوحة المشغل' });
+        }
+      } else if (opAuth) {
+        if (opAuth.salonId !== targetSalonId) {
+          return sendJson(res, 403, { ok: false, error: 'غير مصرح لك بالوصول إلى لوحة تحكم مشغل آخر (تم تفعيل حماية الإنتاج Production)' });
+        }
+      } else {
+        return sendJson(res, 401, { ok: false, code: 'auth_required', error: 'يرجى تسجيل الدخول للوصول إلى لوحة المشغل' });
+      }
+    }
+
     db.activeOperatorSalonId = targetSalonId;
+    const opToken = createOperatorSession(targetSalonId);
+    const custAuth = ensureCustomerSession(req);
+    const csrf = ensureCsrfTokenCookie(req);
+    const cookies = [buildOperatorCookieHeader(opToken, req)];
+    if (custAuth.cookieHeader) cookies.push(custAuth.cookieHeader);
+    if (csrf.cookieHeader) cookies.push(csrf.cookieHeader);
+    // Build scoped state reflecting the newly bound operator session
+    const fakeReq = { headers: { ...req.headers, cookie: `${req.headers.cookie || ''}; ${OPERATOR_SESSION_COOKIE}=${encodeURIComponent(opToken)}` } };
     return sendJson(res, 200, {
       ok: true,
-      activeOperatorSalonId: db.activeOperatorSalonId,
+      activeOperatorSalonId: targetSalonId,
       salon,
-      state: db
-    });
+      state: buildScopedStateForRequest(fakeReq, custAuth)
+    }, { 'Set-Cookie': cookies });
   }
 
-  // 4. Fetch Isolated Dashboard Data for a specific Salon (with 403 check in Production)
+  // 4. Fetch Isolated Dashboard Data for a specific Salon (Strict Session Auth + 401/403)
   if (method === 'GET' && pathname.startsWith('/api/operator/dashboard/')) {
     const requestedSalonId = decodeURIComponent(pathname.replace('/api/operator/dashboard/', ''));
-    const callerRole = req.headers['x-operator-role'] || 'admin';
-    const callerSalon = req.headers['x-operator-salon-id'] || db.activeOperatorSalonId;
+    const adminAuth = authenticateAdminRequest(req);
+    const opAuth = authenticateOperatorRequest(req);
 
-    // Production security constraint:
-    if (db.isTestingMode === false && callerRole !== 'admin' && callerSalon !== requestedSalonId) {
+    if (!adminAuth && !opAuth) {
+      return sendJson(res, 401, { ok: false, code: 'auth_required', error: 'يرجى تسجيل الدخول للوصول إلى بيانات المشغل' });
+    }
+    if (adminAuth) {
+      const acc = adminAuth.account;
+      if (acc.role !== 'super_owner' && !(Array.isArray(acc.permissions) && (acc.permissions.includes('salons.view') || acc.permissions.includes('bookings.view')))) {
+        return sendJson(res, 403, { ok: false, error: 'ليس لديك صلاحية لمشاهدة بيانات المشغل' });
+      }
+    } else if (opAuth.salonId !== requestedSalonId) {
       return sendJson(res, 403, {
         ok: false,
-        error: 'غير مصرح لك بالوصول إلى بيانات مشغل آخر (تم تفعيل حماية الإنتاج Production)'
+        error: 'غير مصرح لك بالوصول إلى بيانات مشغل آخر'
       });
     }
 
@@ -7402,13 +7867,16 @@ async function handleApi(req, res, pathname) {
     });
   }
 
-  // Protected Upgrade Receipt Image Endpoint (Admin or owning workshop only)
+  // Protected Upgrade Receipt Image Endpoint (Authenticated Admin or owning workshop session only)
   if (method === 'GET' && pathname.startsWith('/api/upgrade-receipts/')) {
     const fileName = path.basename(decodeURIComponent(pathname.replace('/api/upgrade-receipts/', '')));
-    const qUrl = new URL(req.url, 'http://localhost');
-    const actorRole = String(req.headers['x-actor-role'] || qUrl.searchParams.get('role') || '').toLowerCase();
-    const actorSalonId = String(req.headers['x-salon-id'] || qUrl.searchParams.get('salonId') || '').trim();
-    const isAdmin = actorRole === 'admin' || actorRole === 'owner';
+    const adminAuth = authenticateAdminRequest(req);
+    const opAuth = authenticateOperatorRequest(req);
+    if (!adminAuth && !opAuth) {
+      return sendJson(res, 401, { ok: false, error: 'يرجى تسجيل الدخول لعرض إيصال التحويل' });
+    }
+    const isAdmin = !!(adminAuth && (adminAuth.account.role === 'super_owner' || (Array.isArray(adminAuth.account.permissions) && (adminAuth.account.permissions.includes('subscriptions.manage') || adminAuth.account.permissions.includes('salons.view')))));
+    const actorSalonId = opAuth ? opAuth.salonId : '';
     const ownsReceipt = actorSalonId && (
       (db.ownerSubscriptions || []).some(s => s.salonId === actorSalonId && s.receiptFileName === fileName) ||
       fileName.startsWith(`rcpt_${actorSalonId.replace(/[^a-zA-Z0-9_\-]/g, '_')}_`)
@@ -7429,20 +7897,26 @@ async function handleApi(req, res, pathname) {
     return;
   }
 
-  // Protected Booking Deposit Proof Image Endpoint (Owning workshop, owning customer, or Admin only)
+  // Protected Booking Deposit Proof Image Endpoint (Authenticated Admin, owning workshop, or owning customer session)
   if (method === 'GET' && pathname.startsWith('/api/booking-receipts/')) {
     const fileName = path.basename(decodeURIComponent(pathname.replace('/api/booking-receipts/', '')));
-    const qUrl = new URL(req.url, 'http://localhost');
-    const actorRole = String(req.headers['x-actor-role'] || qUrl.searchParams.get('role') || '').toLowerCase();
-    const actorSalonId = String(req.headers['x-salon-id'] || qUrl.searchParams.get('salonId') || '').trim();
-    const actorPhone = String(req.headers['x-customer-phone'] || qUrl.searchParams.get('phone') || '').trim();
+    const adminAuth = authenticateAdminRequest(req);
+    const opAuth = authenticateOperatorRequest(req);
+    const cookies = parseCookies(req);
+    const custToken = cookies[CUSTOMER_SESSION_COOKIE] || '';
+    const custSess = custToken ? customerSessions.get(custToken) : null;
+    const custSessId = (custSess && custSess.expiresAt > Date.now()) ? custSess.id : '';
+    if (!adminAuth && !opAuth && !custSessId) {
+      return sendJson(res, 401, { ok: false, error: 'يرجى تسجيل الدخول لعرض إثبات الدفع' });
+    }
     const matchedBk = (db.receptionBookings || []).find(b => b.receiptFileName === fileName || (b.receiptUrl && b.receiptUrl.endsWith('/' + fileName)));
-    const isAdmin = actorRole === 'admin' || actorRole === 'owner';
-    const ownsAsOperator = actorRole === 'operator' && actorSalonId && (
+    const isAdmin = !!(adminAuth && (adminAuth.account.role === 'super_owner' || (Array.isArray(adminAuth.account.permissions) && (adminAuth.account.permissions.includes('bookings.view') || adminAuth.account.permissions.includes('salons.view')))));
+    const actorSalonId = opAuth ? opAuth.salonId : '';
+    const ownsAsOperator = actorSalonId && (
       (matchedBk && matchedBk.salonId === actorSalonId) ||
       (!matchedBk && fileName.startsWith(`bkrcpt_${actorSalonId.replace(/[^a-zA-Z0-9_\-]/g, '_')}_`))
     );
-    const ownsAsCustomer = actorRole === 'customer' && actorPhone && matchedBk && String(matchedBk.customerPhone || '').trim() === actorPhone;
+    const ownsAsCustomer = custSessId && matchedBk && matchedBk.customerSessionId === custSessId;
     if (!isAdmin && !ownsAsOperator && !ownsAsCustomer) {
       return sendJson(res, 403, { ok: false, error: 'غير مصرح لك بعرض إثبات الدفع هذا 🔒' });
     }
@@ -7493,7 +7967,10 @@ const server = http.createServer(async (req, res) => {
       const ext = path.extname(safePath).toLowerCase();
       res.writeHead(200, {
         'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-cache, no-store, must-revalidate'
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin'
       });
       fs.createReadStream(safePath).pipe(res);
     } else {

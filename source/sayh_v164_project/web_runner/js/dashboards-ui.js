@@ -45,6 +45,10 @@ function navigateReceptionDate(delta) {
   renderReceptionDashboard();
 }
 
+function isBookingEligibleForApproval(b) {
+  return !!(b && (b.status === 'pending' || b.status === 'pending_approval'));
+}
+
 function renderReceptionDashboard() {
   const t = document.getElementById('tabletScreen');
   if (!t) return;
@@ -477,7 +481,7 @@ function renderReceptionDashboard() {
                         </div>
                       </div>
                       <div style="display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap;">
-                        ${b.status === 'pending_approval' ? `<button class="btn-glow" style="padding: 5px 10px; font-size: 10.5px;" onclick="approveBookingInReception('${b.id}')">قبول وتأكيد</button>` : ''}
+                        ${isBookingEligibleForApproval(b) ? `<button class="btn-glow" style="padding: 5px 10px; font-size: 10.5px;" onclick="approveBookingInReception('${b.id}')">قبول وتأكيد</button>` : ''}
                         ${b.status === 'confirmed' ? `
                           <button class="btn-glow" style="padding: 5px 10px; font-size: 10.5px;" onclick="startQueueTurnInReception('${b.id}')">بدء الخدمة</button>
                           <button class="btn-glow-outline" style="padding: 5px 9px; font-size: 10.5px;" onclick="skipBookingInReception('${b.id}')">تخطي مؤقت</button>
@@ -969,12 +973,12 @@ function renderReceptionDashboard() {
                   </div>
                   <div style="background: white; border: 1px solid #F1D2DB; border-radius: 12px; padding: 8px; text-align: center;">
                     <div style="font-size: 10px; color: var(--text-muted); font-weight: 700;">الخدمات</div>
-                    <div style="font-size: 12px; font-weight: 900; color: #2D0C1E; margin-top: 2px;">${sUsage.servicesUsed || 0} / ${sUsage.servicesLimit === null ? '∞' : sUsage.servicesLimit}</div>
+                    <div style="font-size: 12px; font-weight: 900; color: #2D0C1E; margin-top: 2px;">${sUsage.servicesLimit === null ? Math.max(sUsage.servicesUsed || 0, (state.services || []).filter(s => (!s.salonId || s.salonId === currentSalon.id) && s.status !== 'deleted' && s.available !== false).length) : (sUsage.servicesUsed || 0)} / ${sUsage.servicesLimit === null ? '∞' : sUsage.servicesLimit}</div>
                     <div style="font-size: 9.5px; color: #15803D;">المتبقي: ${sUsage.servicesRemaining === null ? 'غير محدود' : sUsage.servicesRemaining}</div>
                   </div>
                   <div style="background: white; border: 1px solid #F1D2DB; border-radius: 12px; padding: 8px; text-align: center;">
                     <div style="font-size: 10px; color: var(--text-muted); font-weight: 700;">الموظفات</div>
-                    <div style="font-size: 12px; font-weight: 900; color: #2D0C1E; margin-top: 2px;">${sUsage.employeesUsed || 0} / ${sUsage.employeesLimit === null ? '∞' : sUsage.employeesLimit}</div>
+                    <div style="font-size: 12px; font-weight: 900; color: #2D0C1E; margin-top: 2px;">${sUsage.employeesLimit === null ? Math.max(sUsage.employeesUsed || 0, (state.employees || []).filter(e => (!e.salonId || e.salonId === currentSalon.id) && e.status !== 'deleted' && e.available !== false).length) : (sUsage.employeesUsed || 0)} / ${sUsage.employeesLimit === null ? '∞' : sUsage.employeesLimit}</div>
                     <div style="font-size: 9.5px; color: #15803D;">المتبقي: ${sUsage.employeesRemaining === null ? 'غير محدود' : sUsage.employeesRemaining}</div>
                   </div>
                 </div>
@@ -1684,7 +1688,7 @@ function renderReceptionDashboard() {
 
               <!-- Action Buttons (Explicit per real DB status — never defaults to rejected) -->
               <div style="display: flex; gap: 8px; align-items: center; margin-top: auto; flex-wrap: wrap;">
-                ${selectedItem.status === 'pending' || selectedItem.status === 'pending_approval' ? `
+                ${isBookingEligibleForApproval(selectedItem) ? `
                   <button type="button" class="btn-glow-outline" style="padding: 11px 22px; border-radius: 24px; font-size: 13.5px; font-weight: 800; border: 1.5px solid #FECACA; color: #DC2626; background: #FEF2F2;" onclick="openRejectBookingModal('${selectedItem.id}')">
                     <i class="fa-solid fa-ban" style="margin-left: 6px;"></i>
                     <span>رفض الحجز</span>

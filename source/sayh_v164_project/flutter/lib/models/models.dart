@@ -231,11 +231,15 @@ class Booking {
   factory Booking.fromFirestore(Map<String, dynamic> data, String docId) {
     BookingState parseState(dynamic val) {
       if (val is String) {
+        final norm = val.trim().toLowerCase();
+        if (norm == 'pending_approval') return BookingState.pending;
+        if (norm == 'in_service') return BookingState.confirmed;
+        if (norm == 'cancelled_permanently') return BookingState.cancelled;
         for (final s in BookingState.values) {
-          if (s.name.toLowerCase() == val.toLowerCase()) return s;
+          if (s.name.toLowerCase() == norm) return s;
         }
       }
-      return BookingState.confirmed;
+      return BookingState.pending;
     }
 
     DateTime parseDate(dynamic val) {

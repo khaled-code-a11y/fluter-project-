@@ -39,7 +39,7 @@ class _CreateGiftScreenState extends State<CreateGiftScreen> {
                 colors: [Color(0xFFFDF2F8), Color(0xFFFCE7F3)],
               ),
               borderRadius: BorderRadius.circular(16),
-              border: BorderSide(color: Colors.pink.shade200),
+              border: Border.all(color: Colors.pink.shade200),
             ),
             child: const Row(
               children: [
@@ -166,7 +166,7 @@ class _CreateGiftScreenState extends State<CreateGiftScreen> {
             decoration: BoxDecoration(
               color: const Color(0xFFFEF3C7),
               borderRadius: BorderRadius.circular(12),
-              border: BorderSide(color: Colors.amber.shade300),
+              border: Border.all(color: Colors.amber.shade300),
             ),
             child: const Text(
               '⚠️ هديتك لن تكتمل إلا بعد موافقة المستفيدة والمشغل. لا تحوّل أي مبلغ الآن؛ سنعرض لك بيانات التحويل البنكي بعد اكتمال الموافقات.',

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sayh_gift_ui/queue_preview.dart';
+import 'package:sayh_app/queue_preview.dart';
 
 void main() {
   test('preview number is local and ahead is correctly calculated', () {

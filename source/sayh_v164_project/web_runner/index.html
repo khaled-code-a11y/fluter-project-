@@ -227,15 +227,15 @@
 
             <!-- Body Text -->
             <div style="margin-bottom: 18px;">
-              <div style="font-size: 14.5px; font-weight: 900; color: #2D0A1E; line-height: 1.6; margin-bottom: 6px;">هل تريد إرسال طلب إلغاء هذا الحجز؟</div>
-              <div style="font-size: 13px; font-weight: 700; color: #4A1D2B; line-height: 1.6;">سيتم إرساله للمشغل للموافقة عليه.</div>
+              <div style="font-size: 14.5px; font-weight: 900; color: #2D0A1E; line-height: 1.6; margin-bottom: 6px;">هل تريد تأكيد إلغاء هذا الحجز؟</div>
+              <div style="font-size: 13px; font-weight: 700; color: #4A1D2B; line-height: 1.6;">سيتم إلغاء الحجز فورًا وتفعيل فترة تجميد لمدة 15 دقيقة لحماية الأدوار.</div>
             </div>
 
-            <!-- Bottom Buttons (RTL: Right is إرسال الطلب, Left is تراجع) -->
+            <!-- Bottom Buttons (RTL: Right is تأكيد الإلغاء, Left is تراجع) -->
             <div style="display: flex; gap: 8px; direction: rtl;">
               <button type="button" class="figma-btn-orange" style="flex: 1.25;" onclick="executeBookingCancel()">
-                <i class="fa-regular fa-paper-plane" style="font-size: 15px; transform: scaleX(-1);"></i>
-                <span>إرسال الطلب</span>
+                <i class="fa-regular fa-circle-check" style="font-size: 15px;"></i>
+                <span>تأكيد الإلغاء</span>
               </button>
               <button type="button" class="figma-btn-soft" style="flex: 1;" onclick="closeModal('modalCancelBooking')">
                 تراجع

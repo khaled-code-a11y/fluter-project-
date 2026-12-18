@@ -181,7 +181,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(6),
-                    border: BorderSide(color: Colors.grey.shade200),
+                    border: Border.all(color: Colors.grey.shade200),
                   ),
                   child: Text('${s.name} (${s.priceSAR} ر.س)', style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
                 );

@@ -358,14 +358,48 @@ function applyServerState(srv) {
   updateNotificationBadges();
 }
 
+function getCsrfToken() {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)sayh_csrf_token=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+(function wrapFetchForCsrf() {
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function' || window.__sayhFetchWrapped) return;
+  const origFetch = window.fetch.bind(window);
+  window.__sayhFetchWrapped = true;
+  window.fetch = function(input, init) {
+    const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    const opts = init ? { ...init } : {};
+    const method = String(opts.method || (input && input.method) || 'GET').toUpperCase();
+    const isSameApi = urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/');
+    if (isSameApi && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      const csrf = getCsrfToken();
+      opts.credentials = opts.credentials || 'same-origin';
+      const hdrs = new Headers(opts.headers || (input && input.headers) || {});
+      if (csrf && !hdrs.has('X-CSRF-Token')) hdrs.set('X-CSRF-Token', csrf);
+      opts.headers = hdrs;
+    }
+    return origFetch(input, opts);
+  };
+})();
+
 async function apiRequest(url, method = 'GET', body = null) {
   state.isLoading = true;
   try {
+    const hdrs = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' };
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(String(method).toUpperCase())) {
+      const csrf = getCsrfToken();
+      if (csrf) hdrs['X-CSRF-Token'] = csrf;
+    }
     const opts = {
       method,
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }
+      headers: hdrs
     };
     if (body !== null) opts.body = JSON.stringify(body);
     const resp = await fetch(url, opts);
@@ -1473,7 +1507,7 @@ async function executeBookingCancel() {
     if (state.activeBooking) {
       state.activeBooking.status = 'cancelled';
     }
-    showToast('تم إرسال طلب إلغاء الحجز للمشغل بنجاح 📋', 'warning');
+    showToast('تم إلغاء الحجز مباشرة وتحديث الدور بنجاح ✅', 'warning');
     renderAllViews();
   } catch (err) {
     showToast(err.message, 'danger');

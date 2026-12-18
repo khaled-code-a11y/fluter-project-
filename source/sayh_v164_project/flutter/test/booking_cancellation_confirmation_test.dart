@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sayh_gift_ui/booking_cancellation_confirmation.dart';
+import 'package:sayh_app/booking_cancellation_confirmation.dart';
 
 void main() {
   Future<void> open(WidgetTester tester, ValueChanged<bool?> onResult,

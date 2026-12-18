@@ -985,9 +985,9 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
               </div>
               <div style="font-size: 13px; line-height: 2; color: #374151;">
                 <div style="display: flex; justify-content: space-between;"><strong>المشغل:</strong> <span style="font-weight: 800; color: #2D0A1E;">${bk.salonName}</span></div>
-                <div style="display: flex; justify-content: space-between;"><strong>رقم الحجز:</strong> <span style="font-weight: 900; color: #2563EB; font-family: monospace; font-size: 14px;">#${bk.code || 'SAYH4587'}</span></div>
+                <div style="display: flex; justify-content: space-between;"><strong>رقم الحجز:</strong> <span style="font-weight: 900; color: #2563EB; font-family: monospace; font-size: 14px;">${String(bk.code || 'SAYH4587').startsWith('#') ? bk.code : '#' + (bk.code || 'SAYH4587')}</span></div>
                 <div style="display: flex; justify-content: space-between;"><strong>رقم دوركِ:</strong> <span style="font-weight: 900; color: #FF5500; font-size: 15px;">${bk.turnNumber}</span></div>
-                <div style="display: flex; justify-content: space-between;"><strong>الموظفة:</strong> <span style="font-weight: 800; color: #7C3AED;">${bk.employeeName || 'سارة'}</span></div>
+                <div style="display: flex; justify-content: space-between;"><strong>الموظفة:</strong> <span style="font-weight: 800; color: #7C3AED;">${bk.employeeName || 'أي موظفة متاحة'}</span></div>
                 <div style="display: flex; justify-content: space-between;"><strong>الحالة:</strong> <span style="font-weight: 800; color: ${statusColor};">${statusArabic}</span></div>
                 ${bk.status === 'rejected' && bk.rejectionReason ? `
                   <div style="margin: 6px 0; padding: 6px 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; color: #DC2626; font-size: 11.5px; font-weight: 700; line-height: 1.4;">
@@ -1663,7 +1663,7 @@ window.advanceWelcomeSlide = advanceWelcomeSlide;
                     onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform='scale(1)'">
                     <span style="font-size: 10.5px; font-weight: 800; color: #FFE4CC; margin-bottom: 2px;">حجز مسبق</span>
                     <i class="fa-regular fa-calendar-check" style="font-size: 28px; color: #FFE8C2; margin: 4px 0;"></i>
-                    <span style="font-size: 9px; font-weight: 800; color: #FFE4CC;">#${b.code || 'SAYH'}</span>
+                    <span style="font-size: 9px; font-weight: 800; color: #FFE4CC;">${String(b.code || 'SAYH').startsWith('#') ? b.code : '#' + (b.code || 'SAYH')}</span>
                   </div>
                 `}
 

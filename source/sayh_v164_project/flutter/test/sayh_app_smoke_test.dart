@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sayh_gift_ui/main.dart';
+import 'package:sayh_app/main.dart';
 
 void main() {
   testWidgets('offline preview displays sections and disclaimer', (tester) async {

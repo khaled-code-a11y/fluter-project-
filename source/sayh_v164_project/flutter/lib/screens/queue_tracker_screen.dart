@@ -51,7 +51,7 @@ class QueueTrackerScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: const Color(0xFFFEF3C7),
                     borderRadius: BorderRadius.circular(12),
-                    border: BorderSide(color: Colors.amber.shade600),
+                    border: Border.all(color: Colors.amber.shade600),
                   ),
                   child: Row(
                     children: [
@@ -112,7 +112,7 @@ class QueueTrackerScreen extends StatelessWidget {
                     color: isCancelled
                         ? const Color(0xFFFEE2E2)
                         : (isTurnNow ? const Color(0xFFDCFCE7) : Colors.white),
-                    border: BorderSide(
+                    border: Border.all(
                       color: isCancelled
                           ? const Color(0xFFEF4444)
                           : (isTurnNow ? const Color(0xFF10B981) : AppColors.primary),
